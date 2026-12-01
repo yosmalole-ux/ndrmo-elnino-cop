@@ -13,7 +13,7 @@
   --bg:#f4f6f9; --panel:#ffffff; --ink:#15233b; --muted:#56627a; --line:#d9dee7; --navy:#1f3864; --navy-soft:#e6ebf4;
   --crisis:#b8322a; --crisis-bg:#f8dcd9; --early:#b8740f; --early-bg:#fbeacb; --ok:#2c7a4b; --ok-bg:#d9efe1; --info:#3f5f8f; --info-bg:#e3e9f3; --none-bg:#eef0f3;
   --c-waf:#1d5fa8; --c-wash:#0e8a8a; --c-edu:#6d4bb0; --c-fsl:#4c8a1f; --c-sp:#b0306a; --c-media:#c56a14; --c-fire:#d9480f;
-  --neg:#b8322a; --neu:#6b7686; --appr:#c9a200; --failed:#5c0a1f; --c-comm:#0b7285; --c-req:#c2410c; --c-res:#6b4fa8; --pos:#2c7a4b; --mark:#ffe58a;
+  --neg:#b8322a; --neu:#6b7686; --appr:#c9a200; --failed:#5c0a1f; --c-comm:#0b7285; --c-req:#c2410c; --c-res:#6b4fa8; --c-asm:#2f6f4e; --pos:#2c7a4b; --mark:#ffe58a;
   --f-display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif; --f-body:"Source Sans 3",Arial,Helvetica,sans-serif; --f-mono:"JetBrains Mono",Consolas,monospace;
   color-scheme:light;
 }
@@ -21,12 +21,12 @@
   --bg:#0f1622; --panel:#172131; --ink:#e6ebf3; --muted:#9aa6b8; --line:#2b3850; --navy:#9db8e6; --navy-soft:#22324d;
   --crisis:#f08a80; --crisis-bg:#4a1f1c; --early:#f0b65a; --early-bg:#45320f; --ok:#7fd1a0; --ok-bg:#183626; --info:#9db8e6; --info-bg:#1f2d45; --none-bg:#1c2636;
   --c-waf:#6aa6ea; --c-wash:#4fc6c6; --c-edu:#ab92ea; --c-fsl:#94c76a; --c-sp:#ea7fae; --c-media:#f0a35a; --c-fire:#ff8a50;
-  --neg:#f08a80; --neu:#a3adbb; --appr:#e6c84a; --failed:#ff8fb0; --c-comm:#4dc0d9; --c-req:#c2410c; --c-res:#6b4fa8; --pos:#7fd1a0; --mark:#6b5a12; color-scheme:dark}}
+  --neg:#f08a80; --neu:#a3adbb; --appr:#e6c84a; --failed:#ff8fb0; --c-comm:#4dc0d9; --c-req:#c2410c; --c-res:#6b4fa8; --c-asm:#2f6f4e; --pos:#7fd1a0; --mark:#6b5a12; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f1622; --panel:#172131; --ink:#e6ebf3; --muted:#9aa6b8; --line:#2b3850; --navy:#9db8e6; --navy-soft:#22324d;
   --crisis:#f08a80; --crisis-bg:#4a1f1c; --early:#f0b65a; --early-bg:#45320f; --ok:#7fd1a0; --ok-bg:#183626; --info:#9db8e6; --info-bg:#1f2d45; --none-bg:#1c2636;
   --c-waf:#6aa6ea; --c-wash:#4fc6c6; --c-edu:#ab92ea; --c-fsl:#94c76a; --c-sp:#ea7fae; --c-media:#f0a35a; --c-fire:#ff8a50;
-  --neg:#f08a80; --neu:#a3adbb; --appr:#e6c84a; --failed:#ff8fb0; --c-comm:#4dc0d9; --c-req:#c2410c; --c-res:#6b4fa8; --pos:#7fd1a0; --mark:#6b5a12; color-scheme:dark}
+  --neg:#f08a80; --neu:#a3adbb; --appr:#e6c84a; --failed:#ff8fb0; --c-comm:#4dc0d9; --c-req:#c2410c; --c-res:#6b4fa8; --c-asm:#2f6f4e; --pos:#7fd1a0; --mark:#6b5a12; color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body)}
 .wrap{max-width:1500px;margin:0 auto;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
@@ -214,7 +214,7 @@ function hl(text){
   return t.replace(re,"<mark>$1</mark>");
 }
 const matches = s=>!state.q.trim() || String(s).toLowerCase().includes(state.q.trim().toLowerCase());
-const tabCluster = ()=> (state.tab==="overview"||state.tab==="requests"||state.tab==="resources") ? null : CL.find(c=>c.tab===state.tab).code;
+const tabCluster = ()=> (state.tab==="overview"||state.tab==="requests"||state.tab==="resources"||state.tab==="assessment") ? null : CL.find(c=>c.tab===state.tab).code;
 const activeCluster = ()=> tabCluster() || state.cl;
 const mapDiv = ()=> state.div && state.div!=="National" ? state.div : null;
 
@@ -516,6 +516,7 @@ function defaultLayers(){
   layerOn.DIV = true;
   layerOn.MRD = (c==="COMM"||c==="WASH"); layerOn.CART = (c==="WAF"); layerOn.FILL = (c==="COMM"||c==="WASH"); layerOn.REQ = false; layerOn.ASSESS = (c==="COMM"||c==="WASH");
   if(state.tab==="requests"){ SECTIONS[2].items.forEach(([k])=>layerOn[k]=false); layerOn.REQ=true; layerOn.FILL=true; layerOn.MRD=false; }
+  if(state.tab==="assessment"){ SECTIONS[2].items.forEach(([k])=>layerOn[k]=false); layerOn.ASSESS=true; layerOn.MRD=false; layerOn.FILL=false; layerOn.REQ=false; }
   layerOn.RES=false; if(state.tab==="resources"){ SECTIONS[2].items.forEach(([k])=>layerOn[k]=false); layerOn.RES=true; layerOn.REQ=true; layerOn.FILL=true; layerOn.MRD=false; }
   applyLayers();
 }
@@ -684,14 +685,14 @@ function go(tab){ location.hash = tab; }
 window.addEventListener("hashchange",route);
 function route(){
   const h = location.hash.replace("#","");
-  state.tab = (h && (h==="overview"||h==="requests"||h==="resources"||CL.some(c=>c.tab===h))) ? h : "overview";
+  state.tab = (h && (h==="overview"||h==="requests"||h==="resources"||h==="assessment"||CL.some(c=>c.tab===h))) ? h : "overview";
   state.cl = null; state.sent=null; state.gapOnly=false; state.cst=null; state.rq=null; state.rqt=null; state.rsc=null; state.rsk=false;
   render();
 }
 
 /* ---------- render pieces ---------- */
 function renderTabs(){
-  const items = [["overview","Overview",null]].concat(CL.filter(c=>c.code!=="MEDIA").map(c=>[c.tab,c.name,c.color]),[["requests","Requests","--c-req"],["resources","Resources and offers","--c-res"]],CL.filter(c=>c.code==="MEDIA").map(c=>[c.tab,c.name,c.color]));
+  const items = [["overview","Overview",null]].concat(CL.filter(c=>c.code!=="MEDIA").map(c=>[c.tab,c.name,c.color]),[["requests","Requests","--c-req"],["resources","Resources and offers","--c-res"],["assessment","Joint assessment","--c-asm"]],CL.filter(c=>c.code==="MEDIA").map(c=>[c.tab,c.name,c.color]));
   $("#tabs").innerHTML = items.map(([t,n,c])=>`<a href="#${t}" ${state.tab===t?'aria-current="page"':""} style="--tabc:${c?`var(${c})`:"var(--navy)"}">${c?`<span class="dot" style="background:var(${c})"></span>`:""}${esc(n)}</a>`).join("");
   document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.view===state.view)));
 }
@@ -717,6 +718,7 @@ const gapCount = ()=> D.check.filter(r=>r[3].startsWith("No")).length;
 function renderKpis(){
   if(state.tab==="requests"){ $("#kpis").innerHTML=reqKpis(); return; }
   if(state.tab==="resources"){ $("#kpis").innerHTML=resKpis(); return; }
+  if(state.tab==="assessment"){ $("#kpis").innerHTML=assessKpis(); return; }
   const k=D.kpi, c=tabCluster(); let h="";
   const [pp,pn]=wafPeople(), [tt,tn]=wafTrucks();
   const neg = D.media.filter(m=>m.sent==="Negative").length, pos=D.media.filter(m=>m.sent==="Positive").length;
@@ -802,6 +804,7 @@ function panelHasMatch(view,div,code){ return matches(cellText(view,div,code)); 
 function renderPanel(){
   if(state.tab==="requests"){ $("#panel").innerHTML=reqPanel(); return; }
   if(state.tab==="resources"){ $("#panel").innerHTML=resPanel(); return; }
+  if(state.tab==="assessment"){ $("#panel").innerHTML=assessPanel(); return; }
   const v=state.view, c=activeCluster(), d=state.div;
   const ph = d?D.phase[d]:null;
   let h = `<div class="panel-head"><h2>${d?esc(d)+(d==="National"?"":" division"):"All divisions"}</h2>${ph?`<span class="phase ${ph.code}">${esc(ph.label.split("\n")[0])}</span>`:""}</div><div class="sub">${esc(VIEWS[v])}${c?" · "+esc(CLX[c].name):""}</div>`;
@@ -859,6 +862,45 @@ if(D.assess) D.assess.pts.filter(p=>p.lat!=null).forEach(p=>{
   const mk=L.marker([p.lat,p.lon],{icon,title:p.name,keyboard:false,zIndexOffset:red?800:300}).bindTooltip(`${esc(p.name)} · safe water: ${esc(ALAB(p.days))}`).bindPopup(()=>assessPopup(p),{maxWidth:330});
   groups.ASSESS.addLayer(mk); assessMarkers[p.id]=mk;
 });
+function assessStats(){
+  const A=D.assess, md=mapDiv();
+  const divs=["Western","Northern","Central","Eastern"].filter(d=>!md||d===md);
+  const tg=A.prog.filter(r=>divs.includes(r[0])).reduce((s,r)=>[s[0]+r[2],s[1]+r[3]],[0,0]);
+  const pts=A.pts.filter(p=>(!md||p.div===md)&&matches([p.name,p.div,p.area,p.tik,p.alt].join(" ")));
+  const red=pts.filter(p=>ASCOL(p.days)==="#c53030").sort((a,b)=>ADAYS.indexOf(a.days)-ADAYS.indexOf(b.days));
+  const amb=pts.filter(p=>ASCOL(p.days)==="#d97706");
+  return {A,md,tg,pts,red,amb,forms:pts.reduce((s,p)=>s+p.forms,0)};
+}
+function assessKpis(){
+  if(!D.assess) return "";
+  const s=assessStats();
+  return kpiCard("Target communities assessed",`${fmt(s.tg[1])} <small style="font-size:15px">of ${fmt(s.tg[0])}</small>`,`${s.tg[0]?Math.round(s.tg[1]/s.tg[0]*100):0}% · community profile forms`,"--c-asm","")
+   +kpiCard("Places with any form",fmt(s.pts.length),`${fmt(s.forms)} forms submitted`,"--c-asm","")
+   +kpiCard("14 days or less of safe water",fmt(s.red.length),"red flags – report to the DivEOC","--crisis","")
+   +kpiCard("15–30 days of safe water",fmt(s.amb.length),"watch list","--early","")
+   +kpiCard("Data to",esc(s.A.asof),"KoBo field data, not yet validated","--c-asm","");
+}
+function assessPanel(){
+  if(!D.assess) return `<div class="none">No joint assessment data yet.</div>`;
+  const s=assessStats();
+  const item=p=>`<div class="ccard arow" data-aid="${p.id}" style="--cc:${ASCOL(p.days)};cursor:pointer"><h3><span>${hl(p.name)}</span></h3><div class="note">${esc(p.div)}${p.area?" · "+esc(p.area):""} · assessed ${esc(p.d2||p.d1)}</div><div><span class="pill" style="background:${ASCOL(p.days)};color:#fff">Safe water left: ${esc(ALAB(p.days))}</span></div>${p.alt?`<div class="note">Other safe source: ${esc(p.alt)}</div>`:""}</div>`;
+  let h=`<div class="panel-head"><h2>${s.md?esc(s.md)+" division":"All divisions"}</h2></div><div class="sub">Joint multisectoral assessment · to ${esc(s.A.asof)} · <a href="${s.A.link}" target="_blank" rel="noopener">Power BI dashboard ↗</a></div>`;
+  h+=`<h3>Red flags – 14 days or less (${s.red.length})</h3>`+(s.red.map(item).join("")||`<div class="none">None reported.</div>`);
+  h+=`<h3>Watch list – 15 to 30 days (${s.amb.length})</h3>`+(s.amb.map(item).join("")||`<div class="none">None reported.</div>`);
+  h+=`<div class="note" style="margin-top:6px">Click a community to show it on the map. Field data, not yet validated.</div>`;
+  return h;
+}
+function assessMini(){
+  if(!D.assess) return "";
+  const s=assessStats();
+  return `<div class="card section"><div class="panel-head"><h2>Joint multisectoral assessment · to ${esc(s.A.asof)}</h2><a href="#assessment" style="font-weight:600">Open the Joint assessment tab</a></div><div class="note">${fmt(s.tg[1])} of ${fmt(s.tg[0])} target communities assessed (${s.tg[0]?Math.round(s.tg[1]/s.tg[0]*100):0}%) · ${fmt(s.red.length)} places with 14 days or less of safe water · ${fmt(s.amb.length)} with 15–30 days.</div></div>`;
+}
+function assessTable(){
+  if(!D.assess) return "";
+  const s=assessStats();
+  const rows=s.pts.slice().sort((a,b)=>{const ia=a.days?ADAYS.indexOf(a.days):99, ib=b.days?ADAYS.indexOf(b.days):99; return ia-ib || (a.div+a.name).localeCompare(b.div+b.name);});
+  return `<div class="card section"><div class="panel-head"><h2>All assessed places (${rows.length})</h2><span class="note">Sorted by safe water left · click a row to show it on the map</span></div><div class="tblwrap"><table><thead><tr><th>Community</th><th>Division · area</th><th>Tikina</th><th>Assessed</th><th>Safe water left</th><th>Other safe source</th><th>Population</th><th>Forms</th></tr></thead><tbody>${rows.map(p=>`<tr class="arow" data-aid="${p.id}" style="cursor:pointer"><td>${hl(p.name)}${p.named?"":` <span class="note">(GPS only)</span>`}</td><td class="note">${esc(p.div)}${p.area?" · "+esc(p.area):""}</td><td>${esc(p.tik||"–")}</td><td>${esc(p.d1)}${p.d2&&p.d2!==p.d1?" – "+esc(p.d2):""}</td><td><span class="pill" style="background:${ASCOL(p.days)};color:#fff">${esc(ALAB(p.days))}</span></td><td>${esc(p.alt||"–")}</td><td>${p.pop?fmt(p.pop):"–"}</td><td>${p.forms}</td></tr>`).join("")}</tbody></table></div><div class="note" style="margin-top:6px">Source: ${esc(s.A.src)}.</div></div>`;
+}
 function assessCard(){
   const A=D.assess; if(!A) return "";
   const md=mapDiv();
@@ -1079,8 +1121,9 @@ function commTables(){
 function renderBelow(){
   if(state.tab==="requests"){ $("#below").innerHTML=reqBelow(); return; }
   if(state.tab==="resources"){ $("#below").innerHTML=resBelow(); return; }
+  if(state.tab==="assessment"){ $("#below").innerHTML=assessCard()+assessTable(); return; }
   const c=tabCluster(); let h="";
-  if(!c){ h += matrixGrid() + iapCard() + assessCard() + dueCard();
+  if(!c){ h += matrixGrid() + iapCard() + assessMini() + dueCard();
     const chk = D.check.filter(r=>r[3].startsWith("No")&&(!mapDiv()||r[1]===mapDiv())&&matches(r.join(" ")));
     h += `<div class="card section"><div class="panel-head"><h2>In the news, not in cluster reports (${chk.length})</h2><a href="#media">Open media tab</a></div><div class="tblwrap"><table><thead><tr><th>Community</th><th>Division</th><th>What the media reported</th><th>Follow-up</th></tr></thead><tbody>${chk.map(r=>`<tr><td>${hl(r[0])}</td><td>${esc(r[1])}</td><td>${hl(r[2])}</td><td>${hl(r[4])}</td></tr>`).join("")}</tbody></table></div></div>`;
   }
