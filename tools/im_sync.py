@@ -482,9 +482,9 @@ def tracker_grid(stamp):
                     f'+SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"")')
         return f'SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"{d}")'
 
-    rq = block("3. Requested (open requests)", req_f)
-    dl = block("4. Delivered (Delivery rows with status Delivered)", del_f)
-    block("5. Outstanding (requested − delivered, open requests)", out_f)
+    block("3. Gap: requested − delivered (still to deliver on open requests)", out_f)
+    rq = block("4. Requested (open requests)", req_f)
+    dl = block("5. Delivered (Delivery rows with status Delivered)", del_f)
     av = block("6. Available (Remaining on the Resources tab)", av_f, extra="Division not set / National")
     for i, it in enumerate(ITEMS):
         n = gap_start + i
