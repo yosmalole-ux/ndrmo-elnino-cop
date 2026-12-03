@@ -152,9 +152,54 @@ def migrate(D):
     return n
 
 
+CLOSED = ("Cancelled", "Duplicate", "Closed", "Delivered (reported)")
+CAT = {"Purification tablets": "Water quality and hygiene", "Hygiene kit": "Water quality and hygiene",
+       "Fuel (L)": "Logistics, equipment and emergency operations", "Vehicle": "Logistics, equipment and emergency operations",
+       "Other": "Logistics, equipment and emergency operations"}
+STYPE = {"Pledge/offer": "Partner offer", "Procurement": "Commercial / hire"}
+
+
+def derive(D):
+    """Keep the dashboard's own fields in step with the tracker fields (run after every pull).
+    Requests: grp (dashboard status group) from rstat and the Delivery rows.
+    Resources: cat / stype / known for rows added in the sheet; asg (committed) and rem (remaining)
+    from the Delivery rows, same rule as the sheet (same Resource ID and Item, not Cancelled)."""
+    dl = {}
+    for x in D["res"]["asg"]:
+        if x.get("status") == "Delivered" and isinstance(x.get("qn"), (int, float)):
+            dl[x.get("qref")] = dl.get(x.get("qref"), 0) + x["qn"]
+    for r in D["req"]:
+        st = r.get("rstat") or "Open"
+        if st in ("Delivered (reported)", "Closed"):
+            g = "Delivered"
+        elif st in ("Cancelled", "Duplicate"):
+            g = "Cancelled"
+        elif st == "In progress":
+            g = "In progress / regular"
+        else:
+            d = dl.get(r.get("ref"), 0)
+            g = ("Delivered" if d and isinstance(r.get("qn"), (int, float)) and d >= r["qn"]
+                 else "In progress / regular" if d else
+                 ("Need reported" if r.get("grp") == "Need reported" else "Open"))
+        r["grp"] = g
+    for a in D["res"]["avail"]:
+        if not a.get("cat"):
+            a["cat"] = CAT.get(a.get("item"), "Water supply, carting and storage")
+        if not a.get("stype"):
+            a["stype"] = STYPE.get(a.get("rtype"), "Partner stock" if a.get("rtype") == "Stock" and "red cross" in (a.get("holder") or "").lower() else "Government stock")
+        if not a.get("known"):
+            a["known"] = "Yes" if isinstance(a.get("qty"), (int, float)) else "No"
+        com = sum(x["qn"] for x in D["res"]["asg"] if x.get("rid") == a.get("id") and x.get("item") == a.get("item")
+                  and x.get("status") != "Cancelled" and isinstance(x.get("qn"), (int, float)))
+        a["asg"] = com
+        a["rem"] = (max(0, a["qty"] - com) if isinstance(a.get("qty"), (int, float)) else None)
+    return D
+
+
 if __name__ == "__main__":
     sys.path.insert(0, __file__.rsplit("/", 1)[0])
     from im_sync import read_D, write_D
     D = read_D()
     print(migrate(D))
+    derive(D)
     write_D(D)

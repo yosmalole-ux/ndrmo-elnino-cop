@@ -672,7 +672,17 @@ def cmd_pull(a):
         for k, srow in recs.items():
             b, c = base.get(k), cur.get(k)
             if c is None:
-                report["skipped"].append({"sheet": sp["name"], "key": k, "why": "row not in the dashboard"})
+                if b is None and "append" in sp:
+                    # a new row the team typed with its own ID: keep their ID
+                    rec = {f: parse_like(srow.get(f, ""), None) for f in fields}
+                    rec.update({kk: vv for kk, vv in sp.get("defaults", {}).items() if not rec.get(kk)})
+                    rec[sp["key"]] = k
+                    rec["src"] = rec.get("src") or "Entered in the IM sheet"
+                    sp["append"](D).append(rec)
+                    report["new_rows"].append({"sheet": sp["name"], "row": rownum[k], "key": k,
+                                               "values": {kk: cellval(vv) for kk, vv in rec.items() if vv not in (None, "")}})
+                else:
+                    report["skipped"].append({"sheet": sp["name"], "key": k, "why": "row not in the dashboard"})
                 continue
             for f in fields:
                 sv = srow.get(f, "")
@@ -712,6 +722,9 @@ def cmd_pull(a):
             rec["src"] = rec.get("src") or f"Entered in the IM sheet (row {n})"
             lst.append(rec)
             report["new_rows"].append({"sheet": sp["name"], "row": n, "key": rec[sp["key"]], "values": {k: cellval(v) for k, v in rec.items() if v not in (None, "")}})
+    if a.table == "req":
+        from tracker_migrate import derive
+        derive(D)
     if not a.dry:
         write_D(D)
     print(json.dumps(report, ensure_ascii=False, indent=1))
