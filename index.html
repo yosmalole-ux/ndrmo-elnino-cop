@@ -592,13 +592,58 @@ function reqPanel(){
   <div class="note" style="margin-top:8px">Detail differs by division: Western lists Nadroga/Navosa and Nadi requests with population and date; Central's carting register gives volumes and delivery status; Northern's request list gives people and estimated cost (in the notes) but few volumes; Eastern now names Lau and Kadavu villages. A community with a carting and a tank request appears twice.</div>
   <div class="note" style="margin-top:6px">Map: teardrop markers at communities matched to the community water list (${reqGroups().length} places); the rest have no confirmed position yet. Water filling points are shown for reference. Tracker workbook: Requests, Resources and Offers Tracker – 3 Dec 2026 (Requests sheet; request IDs are permanent).</div>`;
 }
+function gapStats(div){
+  const IT=["Water carting (L)","Tank 5,000 L","Tank 10,000 L","Collapsible container","Bottled water (cartons)","Purification tablets","Hygiene kit","Fuel (L)","Funds (FJD)","Borehole / pump","Vehicle","Other"];
+  const UN={"Water carting (L)":"L","Tank 5,000 L":"tanks","Tank 10,000 L":"tanks","Collapsible container":"pieces","Bottled water (cartons)":"cartons","Purification tablets":"tablets","Hygiene kit":"kits","Fuel (L)":"L","Funds (FJD)":"FJD","Borehole / pump":"units","Vehicle":"vehicles","Other":""};
+  const CL=["Cancelled","Duplicate","Closed","Delivered (reported)"], R=D.res||{avail:[],asg:[]};
+  const reqDiv={}; D.req.forEach(r=>reqDiv[r.ref]=r.div);
+  const op=D.req.filter(r=>(!div||r.div===div)&&!CL.includes(r.rstat||"Open")&&r.qn!=null&&r.qn!=="");
+  const dByRef={}; R.asg.filter(a=>a.status==="Delivered"&&a.qref).forEach(a=>{dByRef[a.qref]=(dByRef[a.qref]||0)+(+a.qn||0);});
+  return IT.map(it=>{
+    const rs=op.filter(r=>r.item===it);
+    const req=rs.reduce((s,r)=>s+(+r.qn||0),0);
+    const out=rs.reduce((s,r)=>s+Math.max(0,(+r.qn||0)-(dByRef[r.ref]||0)),0);
+    const av=R.avail.filter(a=>a.item===it&&(!div||a.div===div)&&typeof a.rem==="number").reduce((s,a)=>s+a.rem,0);
+    const dl=R.asg.filter(a=>a.item===it&&a.status==="Delivered"&&(!div||(a.qref?reqDiv[a.qref]:a.div)===div)).reduce((s,a)=>s+(+a.qn||0),0);
+    return {it,u:UN[it],req,av,dl,rg:req-av,dg:out};
+  });
+}
+function gapChart(){
+  const div=mapDiv(), rows=gapStats(div).filter(x=>x.req||x.av||x.dg);
+  if(!rows.length) return "";
+  const W=1000, L=230, CW=(W-L)/2, HALF=105, rh=30, top=44, H=top+rows.length*rh+6;
+  const short="var(--c-req)", surplus="var(--c-res)";
+  const val=(v,u)=>(v<0?"−":"")+fmt(Math.abs(Math.round(v)))+(u?" "+u:"");
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Resource gap and delivery gap by item" style="display:block;margin:4px 0 6px">`;
+  [["Resource gap: requested − available",0],["Delivery gap: requested − delivered",1]].forEach(([t,k])=>{
+    const cx=L+CW*k+CW/2; s+=`<text x="${cx}" y="14" font-size="13" font-weight="600" text-anchor="middle" fill="var(--ink)">${t}</text>`;
+    s+=`<line x1="${cx}" y1="${top-8}" x2="${cx}" y2="${H-4}" stroke="var(--muted)" stroke-width="1"/>`;
+    s+=`<text x="${cx-6}" y="${top-14}" font-size="10.5" text-anchor="end" fill="var(--muted)">◀ more available</text><text x="${cx+6}" y="${top-14}" font-size="10.5" fill="var(--muted)">still needed ▶</text>`; });
+  rows.forEach((x,i)=>{
+    const y=top+i*rh, m=Math.max(Math.abs(x.rg),Math.abs(x.dg),1);
+    if(i%2===0) s+=`<rect x="0" y="${y-3}" width="${W}" height="${rh}" fill="var(--navy-soft)" opacity=".45"/>`;
+    s+=`<text x="8" y="${y+rh/2+1}" font-size="12.5" fill="var(--ink)">${esc(x.it)}</text>`;
+    const tip=`${x.it}${div?" – "+div:" – all divisions"}: requested (open) ${val(x.req,x.u)} · available ${val(x.av,x.u)} · delivered ${val(x.dl,x.u)} · resource gap ${val(x.rg,x.u)} · delivery gap ${val(x.dg,x.u)}`;
+    [x.rg,x.dg].forEach((v,k)=>{
+      const cx=L+CW*k+CW/2, w=Math.abs(v)/m*HALF, bx=v>=0?cx+1:cx-1-w;
+      if(v) s+=`<rect x="${bx}" y="${y+5}" width="${Math.max(w,2)}" height="${rh-16}" rx="3" fill="${v>0?short:surplus}"><title>${esc(tip)}</title></rect>`;
+      s+=`<text x="${v<0?cx-w-6:cx+w+6}" y="${y+rh/2+1}" font-size="11.5" text-anchor="${v<0?"end":"start"}" fill="var(--ink)">${v?val(v,x.u):"0"}</text>`;
+      s+=`<rect x="${L+CW*k}" y="${y-3}" width="${CW}" height="${rh}" fill="transparent"><title>${esc(tip)}</title></rect>`; });
+  });
+  s+=`</svg>`;
+  const tbl=`<details style="margin-top:4px"><summary class="note" style="cursor:pointer">Show as a table</summary><div class="tblwrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Requested (open)</th><th>Available</th><th>Delivered</th><th>Resource gap</th><th>Delivery gap</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.it)}</td><td>${esc(x.u)}</td><td>${fmt(x.req)}</td><td>${fmt(x.av)}</td><td>${fmt(x.dl)}</td><td><b>${val(x.rg,"")}</b></td><td><b>${val(x.dg,"")}</b></td></tr>`).join("")}</tbody></table></div></details>`;
+  return `<div class="card section"><div class="panel-head"><h2>Gaps by item${div?" – "+esc(div):" – all divisions"}</h2><span class="note">Same definitions as the "Gaps by item" section of the tracker's Tracker tab (columns J–M)</span></div>
+  <div class="legend" style="padding:0"><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${short}"></i>Still needed (gap)</span><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${surplus}"></i>More available than requested</span><span>Each row has its own scale – compare the two bars within an item, not between items (units differ).</span></div>
+  ${s}${tbl}
+  <div class="note">Requested = open requests with a number (requests with quantity to confirm are not counted). Available = Remaining on the Resources tab${div?` with division ${esc(div)}`:""}. Delivery gap = still to deliver on open requests (requested − delivered against each request). Hover a bar for requested, available and delivered.</div></div>`;
+}
 function reqBelow(){
   const all=reqFiltered(false), rs=reqFiltered(true);
   const types=[...new Set(all.map(r=>r.req))].sort();
   const seg=`<div class="seg" role="group" aria-label="Request status">${["All"].concat(RQG).map(s=>`<button data-act="rq:${s}" aria-pressed="${(state.rq||"All")===s}">${s} (${s==="All"?all.length:all.filter(r=>r.grp===s).length})</button>`).join("")}<button data-act="rq:NEOC" aria-pressed="${state.rq==="NEOC"}">Escalated to NEOC (${all.filter(r=>r.esc==="Yes").length})</button></div>`;
   const tsel=`<select class="btn" id="rqtSel" aria-label="Request type"><option value="">All request types</option>${types.map(x=>`<option ${state.rqt===x?"selected":""}>${esc(x)}</option>`).join("")}</select>`;
   const cw=s=>s?`<span class="pill" style="background:${({"Source failed / no water":"#5c0a1f","Critical":"#c53030","Approaching critical":"#c9a200","Normal":"#2c7a4b"})[s]||"#8a94a6"};color:#fff">${esc(s)}</span>`:'<span class="note">–</span>';
-  return `<div class="card section"><div class="panel-head"><h2>Requests (${rs.length})</h2><span class="note">Open first, then by division · click a row with a position to show it on the map</span></div>
+  return gapChart()+`<div class="card section"><div class="panel-head"><h2>Requests (${rs.length})</h2><span class="note">Open first, then by division · click a row with a position to show it on the map</span></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">${seg}${tsel}</div>
   <div class="tblwrap"><table><thead><tr><th>Request ID</th><th>Division</th><th>Area</th><th>Community / facility</th><th>Request</th><th>Quantity</th><th>People</th><th>Requested</th><th>Status</th><th>NEOC</th><th>Water status (22–26 Nov)</th><th>Notes</th></tr></thead><tbody>${rs.map(r=>`<tr class="qrow" data-qid="${r.id}" style="cursor:${r.lat!=null?"pointer":"default"}"><td>${esc(r.ref)}</td><td>${esc(r.div)}</td><td>${hl([r.area,r.prov].filter(Boolean).join(", "))}</td><td>${hl(r.name)}${r.lat!=null?' <span title="On the map">📍</span>':""}</td><td>${hl(r.req)}</td><td>${hl(r.qty||"")}</td><td>${r.pop!=null?fmt(r.pop):"–"}</td><td>${esc(r.date||"")}</td><td><span class="pill" style="background:${RQC[r.grp]};color:#fff">${esc(r.status)}</span></td><td class="note">${r.esc==="Yes"?`<span class="pill" style="background:#1f3a5f;color:#fff">Escalated</span><div>${esc(r.escd||"")}${r.dec?" · "+esc(r.dec):""}</div><div>${esc(r.own||"")}</div>`:"–"}</td><td>${cw(r.cws)}</td><td class="note">${hl(r.notes||"")}${(D.res?D.res.asg:[]).filter(a=>a.qref===r.ref).map(a=>`<div style="color:var(--c-res)"><b>Matched:</b> ${esc(a.res)} (${esc(a.holder||"")}) – ${esc(a.status)} (${esc(a.id)})</div>`).join("")}</td></tr>`).join("")}</tbody></table></div>
   <div class="note" style="margin-top:6px">Source: DivEOC reports of 23–29 Nov 2026 and NEOC Situation Updates No. 24–25 (27–28 Nov). Matches to the community water list are by name – check before use. Contacts are kept in the tracker workbook, not on the dashboard.</div></div>`;

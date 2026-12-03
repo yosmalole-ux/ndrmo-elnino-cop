@@ -486,7 +486,7 @@ def tracker_grid(stamp):
                     f'+SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"")')
         return f'SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"{d}")'
 
-    block("3. Gap: requested − delivered (still to deliver on open requests)", out_f)
+    out_start = block("3. Gap: requested − delivered (still to deliver on open requests)", out_f)
     rq = block("4. Requested (open requests)", req_f)
     dl = block("5. Delivered (Delivery rows with status Delivered)", del_f)
     av = block("6. Available (Remaining on the Resources tab)", av_f, extra="Division not set / National")
@@ -521,6 +521,14 @@ def tracker_grid(stamp):
     import re as _re
     rows = [[_re.sub(r"!([A-Z])4:([A-Z])", r"!\g<1>$4:\2", c) if isinstance(c, str) and c.startswith("=") else c for c in r] for r in rows]
     info["query"] = '=QUERY({' + q + '},"select Col1,Col2,Col5,Col8,Col9,Col10,Col22,Col23,Col24,Col16,Col25 where Col1 is not null",0)'
+    # Side panel (Yos, 4 Dec 2026): gaps by item, all divisions – columns J:M beside blocks 1–2,
+    # referencing the All divisions column of block 2 (resource gap) and block 3 (delivery gap).
+    side = [["Gaps by item – all divisions", "", "", ""],
+            ["Item", "Unit", "Resource gap (requested − available)", "Delivery gap (requested − delivered)"]]
+    for i, it in enumerate(ITEMS):
+        side.append([f"=A{gap_start + i}", f"=B{gap_start + i}", f"=G{gap_start + i}", f"=G{out_start + i}"])
+    side.append(["Negative resource gap = more available than requested. Delivery gap = still to deliver on open requests (block 3).", "", "", ""])
+    info["side"] = {"row": 4, "col": "J", "rows": side, "title_row": 4, "header_row": 5}
     return rows, info
 
 
@@ -531,6 +539,16 @@ def build_tracker_tab(wb, stamp):
     for r in rows:
         ws.append([v if v != "" else None for v in r])
     ws.cell(info["query_row"], 1, info["query"])
+    sd = info["side"]
+    for i, r in enumerate(sd["rows"]):
+        for j, v in enumerate(r):
+            if v != "":
+                ws.cell(sd["row"] + i, 10 + j, v)
+    ws.cell(sd["title_row"], 10).font = Font(bold=True, size=11)
+    for j in range(4):
+        c = ws.cell(sd["header_row"], 10 + j)
+        c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1F3A5F")
+        c.alignment = Alignment(wrap_text=True, vertical="top")
     for n in info["titles"]:
         ws.cell(n, 1).font = Font(bold=True, size=12 if n == 1 else 11)
     for n in info["headers"]:
