@@ -391,72 +391,158 @@ def tracker_lists_rows():
     return rows
 
 
+def tracker_grid(stamp):
+    """Tracker tab as a grid of values/formulas (Google Sheets syntax), divisions as columns.
+    Layout agreed with Yos on 3 Dec 2026: 1 at a glance, 2 gap, 3 requested, 4 delivered,
+    5 outstanding, 6 available, 7 flags, 8 by request. Returns (rows, info)."""
+    from tracker_migrate import ITEMS, UNIT
+    D4 = TRK_DIVS
+    OPEN = ',{d}!P4:P,"<>Cancelled",{d}!P4:P,"<>Duplicate",{d}!P4:P,"<>Closed",{d}!P4:P,"<>Delivered (reported)"'
+    rows, info = [], {"titles": [], "headers": []}
+    W = 8
+
+    def add(r=None):
+        r = list(r or [])
+        rows.append(r + [""] * (W - len(r)))
+        return len(rows)
+
+    def title(t):
+        n = add([t]); info["titles"].append(n); return n
+
+    def header(extra=None):
+        n = add(["", "Unit"] + D4 + ["All divisions"] + ([extra] if extra else [])); info["headers"].append(n); return n
+
+    add([f"Requests, resources and deliveries – summary by division (formulas only; do not type here) – COP {stamp}"])
+    info["titles"].append(1)
+    add(["Open requests leave out Cancelled, Duplicate, Closed and Delivered (reported). Requests without a number "
+         "count under 'Qty to confirm' and are not in the quantities. Available = Remaining on the Resources tab."])
+    add()
+    # 1 at a glance
+    title("1. Requests at a glance")
+    h = header(); rows[h - 1][0] = "Requests"; rows[h - 1][1] = ""
+    glance = [
+        ("Requests (total)", 'COUNTA({d}!A4:A)'),
+        ("Open (status Open)", 'COUNTIF({d}!P4:P,"Open")'),
+        ("Not started", 'COUNTIF({d}!X4:X,"Not started")'),
+        ("Planned / dispatched or part delivered", 'COUNTIF({d}!X4:X,"Planned / dispatched")+COUNTIF({d}!X4:X,"Part delivered*")'),
+        ("Delivered (in full, or reported)", 'COUNTIF({d}!X4:X,"Delivered")+COUNTIF({d}!X4:X,"Delivered (reported)")'),
+        ("Closed / cancelled / duplicate", 'COUNTIF({d}!X4:X,"Closed")+COUNTIF({d}!X4:X,"Cancelled")+COUNTIF({d}!X4:X,"Duplicate")'),
+        ("Open requests with qty to confirm", 'COUNTIFS({d}!A4:A,"<>",{d}!I4:I,""' + OPEN + ')'),
+        ("High priority, not yet delivered", 'COUNTIFS({d}!O4:O,"High",{d}!X4:X,"<>Delivered",{d}!X4:X,"<>Delivered (reported)",{d}!X4:X,"<>Closed",{d}!X4:X,"<>Cancelled",{d}!X4:X,"<>Duplicate")'),
+    ]
+    for lab, f in glance:
+        n = len(rows) + 1
+        add([lab, ""] + ["=" + f.format(d=d) for d in D4] + [f"=SUM(C{n}:F{n})"])
+    add()
+    # placeholders: blocks 3-6 are built first in a separate list so the gap block can reference them
+    blocks = {}
+    gap_title = title("2. Gap: requested − available (negative = more available than requested)")
+    header()
+    gap_start = len(rows) + 1
+    for _ in ITEMS:
+        add()
+    add([" ", "Per division, Available counts only resources with that division; resources with no division count under All divisions (see block 6)."])
+    add()
+
+    def block(name, fn, extra=None):
+        title(name)
+        header(extra)
+        start = len(rows) + 1
+        for it in ITEMS:
+            n = len(rows) + 1
+            cells = [it, UNIT[it]] + ["=" + fn(d, n) for d in D4]
+            cells.append(fn(None, n, all_=True) if True else "")
+            if extra:
+                cells.append("=" + fn("__unset__", n))
+            add(cells)
+        add()
+        return start
+
+    def req_f(d, n, all_=False):
+        if all_:
+            return f"=SUM(C{n}:F{n})"
+        return 'SUMIFS({d}!I4:I,{d}!H4:H,$A{n}'.format(d=d, n=n) + OPEN.format(d=d) + ')'
+
+    def del_f(d, n, all_=False):
+        if all_:
+            return f'=SUMIFS(Delivery!F4:F,Delivery!E4:E,$A{n},Delivery!M4:M,"Delivered")'
+        return f'SUMIFS(Delivery!F4:F,Delivery!E4:E,$A{n},Delivery!S4:S,"{d}",Delivery!M4:M,"Delivered")'
+
+    def out_f(d, n, all_=False):
+        if all_:
+            return f"=SUM(C{n}:F{n})"
+        return f'SUMIFS({d}!W4:W,{d}!H4:H,$A{n})'
+
+    def av_f(d, n, all_=False):
+        if all_:
+            return f"=SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n})"
+        if d == "__unset__":
+            return (f'SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"Not specified")'
+                    f'+SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"National")'
+                    f'+SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"")')
+        return f'SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"{d}")'
+
+    rq = block("3. Requested (open requests)", req_f)
+    dl = block("4. Delivered (Delivery rows with status Delivered)", del_f)
+    block("5. Outstanding (requested − delivered, open requests)", out_f)
+    av = block("6. Available (Remaining on the Resources tab)", av_f, extra="Division not set / National")
+    for i, it in enumerate(ITEMS):
+        n = gap_start + i
+        rows[n - 1] = [it, UNIT[it]] + [f"={c}{rq + i}-{c}{av + i}" for c in "CDEFG"] + [""]
+    # 7 flags
+    title("7. Flags")
+    h = header(extra="Division not set / National"); rows[h - 1][0] = "Flag"; rows[h - 1][1] = ""
+    n = len(rows) + 1
+    add(["Deliveries with no or unknown Request ID", "", "", "", "", "",
+         '=COUNTIF(Delivery!S4:S,"Request ID not found")+COUNTIF(Delivery!S4:S,"no Request ID")'])
+    add(["Deliveries with an unknown Resource ID", "", "", "", "", "",
+         '=SUMPRODUCT((Delivery!C4:C<>"")*ISNA(MATCH(Delivery!C4:C,Resources!A4:A,0)))'])
+    n = len(rows) + 1
+    add(["Deliveries planned or dispatched (not yet delivered)", ""] +
+        [f'=COUNTIFS(Delivery!S4:S,"{d}",Delivery!M4:M,"Planned")+COUNTIFS(Delivery!S4:S,"{d}",Delivery!M4:M,"Dispatched")' for d in D4] +
+        ['=COUNTIF(Delivery!M4:M,"Planned")+COUNTIF(Delivery!M4:M,"Dispatched")'])
+    n = len(rows) + 1
+    add(["Resources with quantity to confirm", ""] +
+        [f'=COUNTIFS(Resources!Q4:Q,"to confirm",Resources!I4:I,"{d}")' for d in D4] +
+        ['=COUNTIF(Resources!Q4:Q,"to confirm")',
+         '=COUNTIFS(Resources!Q4:Q,"to confirm",Resources!I4:I,"Not specified")+COUNTIFS(Resources!Q4:Q,"to confirm",Resources!I4:I,"National")+COUNTIFS(Resources!Q4:Q,"to confirm",Resources!I4:I,"")'])
+    add()
+    # 8 by request
+    title("8. By request (all divisions)")
+    n = add(["Request ID", "Date requested", "Place", "Item", "Requested", "Unit", "Delivered", "Outstanding"])
+    info["headers"].append(n)
+    rows[n - 1] += ["Progress", "Request status", "Division"]
+    q = ";".join(f'IFERROR(FILTER({{{d}!A4:X,IF(LEN({d}!A4:A),"{d}","")}},{d}!A4:A<>""),{{' + ",".join(['""'] * 25) + '})' for d in D4)
+    info["query_row"] = n + 1
+    import re as _re
+    rows = [[_re.sub(r"!([A-Z])4:([A-Z])", r"!\g<1>$4:\2", c) if isinstance(c, str) and c.startswith("=") else c for c in r] for r in rows]
+    info["query"] = '=QUERY({' + q + '},"select Col1,Col2,Col5,Col8,Col9,Col10,Col22,Col23,Col24,Col16,Col25 where Col1 is not null",0)'
+    return rows, info
+
+
 def build_tracker_tab(wb, stamp):
     from openpyxl.styles import Font, PatternFill, Alignment
-    from tracker_migrate import ITEMS, UNIT
     ws = wb.create_sheet("Tracker")
-    ws.append([f"Requests, resources and deliveries – summary (formulas only; do not type here) – COP {stamp}"])
-    ws["A1"].font = Font(bold=True, size=12)
-    ws.append(["Requested = open quantities on the division tabs (Cancelled, Duplicate, Closed and Delivered (reported) left out). Available = Remaining on the "
-               "Resources tab. Delivered = Delivery rows with status Delivered. Requests with no number count under "
-               "'Qty to confirm' and are not in the totals."])
-    ws.append([])
-    hdr = ["Division", "Item", "Unit", "Requested", "Requests", "Qty to confirm", "Available", "Delivered",
-           "Gap: requested − available", "Gap: requested − delivered"]
-    ws.append(hdr)
-    N = ""  # open-ended ranges (Google Sheets)
-    r = 5
-    first = r
-    for dv in TRK_DIVS + ["All divisions"]:
-        for it in ITEMS:
-            if dv == "All divisions":
-                rng = lambda col: "+".join(f"SUM({x}{col})" for x in [])  # unused
-                req = "=" + "+".join(f"SUMIFS({d}!$I$4:$I${N},{d}!$H$4:$H${N},$B{r},{d}!$P$4:$P${N},\"<>Cancelled\",{d}!$P$4:$P${N},\"<>Duplicate\",{d}!$P$4:$P${N},\"<>Closed\",{d}!$P$4:$P${N},\"<>Delivered (reported)\")" for d in TRK_DIVS)
-                cnt = "=" + "+".join(f"COUNTIFS({d}!$H$4:$H${N},$B{r},{d}!$P$4:$P${N},\"<>Cancelled\",{d}!$P$4:$P${N},\"<>Duplicate\",{d}!$P$4:$P${N},\"<>Closed\",{d}!$P$4:$P${N},\"<>Delivered (reported)\")" for d in TRK_DIVS)
-                tbc = "=" + "+".join(f"COUNTIFS({d}!$H$4:$H${N},$B{r},{d}!$I$4:$I${N},\"\",{d}!$P$4:$P${N},\"<>Cancelled\",{d}!$P$4:$P${N},\"<>Duplicate\",{d}!$P$4:$P${N},\"<>Closed\",{d}!$P$4:$P${N},\"<>Delivered (reported)\")" for d in TRK_DIVS)
-                av = f"=SUMIFS(Resources!$Q$4:$Q${N},Resources!$B$4:$B${N},$B{r})"
-                dl = f"=SUMIFS(Delivery!$F$4:$F${N},Delivery!$E$4:$E${N},$B{r},Delivery!$M$4:$M${N},\"Delivered\")"
-            else:
-                d = dv
-                req = f"=SUMIFS({d}!$I$4:$I${N},{d}!$H$4:$H${N},$B{r},{d}!$P$4:$P${N},\"<>Cancelled\",{d}!$P$4:$P${N},\"<>Duplicate\",{d}!$P$4:$P${N},\"<>Closed\",{d}!$P$4:$P${N},\"<>Delivered (reported)\")"
-                cnt = f"=COUNTIFS({d}!$H$4:$H${N},$B{r},{d}!$P$4:$P${N},\"<>Cancelled\",{d}!$P$4:$P${N},\"<>Duplicate\",{d}!$P$4:$P${N},\"<>Closed\",{d}!$P$4:$P${N},\"<>Delivered (reported)\")"
-                tbc = f"=COUNTIFS({d}!$H$4:$H${N},$B{r},{d}!$I$4:$I${N},\"\",{d}!$P$4:$P${N},\"<>Cancelled\",{d}!$P$4:$P${N},\"<>Duplicate\",{d}!$P$4:$P${N},\"<>Closed\",{d}!$P$4:$P${N},\"<>Delivered (reported)\")"
-                av = f"=SUMIFS(Resources!$Q$4:$Q${N},Resources!$B$4:$B${N},$B{r},Resources!$I$4:$I${N},$A{r})"
-                dl = f"=SUMIFS(Delivery!$F$4:$F${N},Delivery!$E$4:$E${N},$B{r},Delivery!$S$4:$S${N},$A{r},Delivery!$M$4:$M${N},\"Delivered\")"
-            ws.append([dv, it, UNIT[it], req, cnt, tbc, av, dl, f"=D{r}-G{r}", f"=D{r}-H{r}"])
-            r += 1
-    last = r - 1
-    r += 1
-    ws.cell(r, 1, "Flags").font = Font(bold=True)
-    r += 1
-    flags = [
-        ("Requests with quantity to confirm", "=" + "+".join(f"COUNTIFS({d}!$A$4:$A${N},\"<>\",{d}!$I$4:$I${N},\"\")" for d in TRK_DIVS)),
-        ("Requests not started (nothing planned or delivered)", "=" + "+".join(f"COUNTIF({d}!$X$4:$X${N},\"Not started\")" for d in TRK_DIVS)),
-        ("Deliveries with no or unknown Request ID", f"=COUNTIF(Delivery!$S$4:$S${N},\"Request ID not found\")+COUNTIF(Delivery!$S$4:$S${N},\"no Request ID\")"),
-        ("Deliveries with an unknown Resource ID", f"=SUMPRODUCT((Delivery!$C$4:$C${N}<>\"\")*ISNA(MATCH(Delivery!$C$4:$C${N},Resources!$A$4:$A${N},0)))"),
-        ("Resources with quantity to confirm", f"=COUNTIF(Resources!$Q$4:$Q${N},\"to confirm\")"),
-    ]
-    for lab, f in flags:
-        ws.cell(r, 1, lab)
-        ws.cell(r, 4, f)
-        r += 1
-    r += 1
-    ws.cell(r, 1, "By request (all divisions)").font = Font(bold=True)
-    r += 1
-    byreq_hdr = r
-    for i, h in enumerate(["Request ID", "Date requested", "Place", "Item", "Requested", "Unit", "Delivered",
-                           "Outstanding", "Progress", "Request status", "Division"], 1):
-        ws.cell(r, i, h)
-    for row in (4, byreq_hdr):
-        for c in ws[row]:
+    rows, info = tracker_grid(stamp)
+    for r in rows:
+        ws.append([v if v != "" else None for v in r])
+    ws.cell(info["query_row"], 1, info["query"])
+    for n in info["titles"]:
+        ws.cell(n, 1).font = Font(bold=True, size=12 if n == 1 else 11)
+    for n in info["headers"]:
+        for c in ws[n]:
             if c.value:
                 c.font = Font(bold=True, color="FFFFFF")
                 c.fill = PatternFill("solid", fgColor="1F3A5F")
                 c.alignment = Alignment(wrap_text=True, vertical="top")
-    for col, w in zip("ABCDEFGHIJK", [16, 22, 10, 12, 10, 12, 12, 12, 16, 16, 12]):
+    for col, w in zip("ABCDEFGHIJK", [40, 10, 12, 12, 12, 12, 14, 16, 16, 14, 12]):
         ws.column_dimensions[col].width = w
-    ws.freeze_panes = "A5"
-    return {"byreq_row": byreq_hdr + 1}
+    return {"byreq_row": info["query_row"]}
+
+
+def cmd_tracker_grid(a):
+    rows, info = tracker_grid(a.stamp)
+    print(json.dumps({"rows": rows, "info": info}, ensure_ascii=False))
 
 
 def build_lists_tab(wb):
@@ -483,7 +569,7 @@ def tracker_formulas(sheet_ids, byreq_row):
     req.append(cellf("Lists", 1, 7, "={" + stack + "}"))
     req.append(cellf("Lists", 1, 9, '=IFERROR(FILTER(Resources!A4:A,Resources!A4:A<>""),"")'))
     q = ";".join(f'IFERROR(FILTER({{{d}!A4:X,IF(LEN({d}!A4:A),"{d}","")}},{d}!A4:A<>""),{{"","","","","","","","","","","","","","","","","","","","","","","","",""}})' for d in TRK_DIVS)
-    req.append(cellf("Tracker", byreq_row - 1, 0, '=QUERY({' + q + '},"select Col1,Col2,Col5,Col8,Col9,Col10,Col22,Col23,Col24,Col16,Col25 where Col1 is not null",0)'))
+    req.append(cellf("Tracker", byreq_row - 1, 0, tracker_grid("")[1]["query"]))
 
     def dv(sheet, col, ref, c1=None):
         return {"setDataValidation": {"range": {"sheetId": sheet_ids[sheet], "startRowIndex": 3, "endRowIndex": 1000,
@@ -730,9 +816,10 @@ def main():
     u = sub.add_parser("push"); u.add_argument("--table", required=True); u.add_argument("--stamp", required=True); u.add_argument("--values", nargs="+")
     m = sub.add_parser("mark"); m.add_argument("--tables", default="all"); m.add_argument("--commit", required=True); m.add_argument("--stamp")
     sub.add_parser("changed")
+    tg = sub.add_parser("tracker-grid"); tg.add_argument("--stamp", required=True)
     f = sub.add_parser("formulas"); f.add_argument("--sheet-ids", required=True); f.add_argument("--byreq-row", type=int, required=True)
     a = ap.parse_args()
-    {"export": cmd_export, "pull": cmd_pull, "push": cmd_push, "mark": cmd_mark, "changed": cmd_changed, "formulas": cmd_formulas}[a.cmd](a)
+    {"export": cmd_export, "pull": cmd_pull, "push": cmd_push, "mark": cmd_mark, "changed": cmd_changed, "formulas": cmd_formulas, "tracker-grid": cmd_tracker_grid}[a.cmd](a)
 
 
 if __name__ == "__main__":
