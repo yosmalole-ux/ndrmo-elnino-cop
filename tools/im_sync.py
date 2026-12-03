@@ -579,12 +579,14 @@ def tracker_formulas(sheet_ids, byreq_row):
         return {"updateCells": {"start": {"sheetId": sheet_ids[sheet], "rowIndex": row, "columnIndex": col},
                                 "rows": [{"values": [{"userEnteredValue": {"formulaValue": f}}]}],
                                 "fields": "userEnteredValue"}}
+    # SUMIFS/COUNTIFS do not expand inside ARRAYFORMULA (they return one value), so the per-row
+    # Delivered / Committed / Progress lookups use SUMIF/COUNTIF on joined keys (fixed 4 Dec 2026, Yos).
     req = []
     for d in TRK_DIVS:
-        req.append(cellf(d, 2, 21, '={"Delivered";ARRAYFORMULA(IF(A4:A="","",SUMIFS(Delivery!F$4:F,Delivery!B$4:B,A4:A,Delivery!M$4:M,"Delivered")))}'))
+        req.append(cellf(d, 2, 21, '={"Delivered";ARRAYFORMULA(IF(A4:A="","",SUMIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Delivered",Delivery!F$4:F)))}'))
         req.append(cellf(d, 2, 22, '={"Outstanding";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)"),0,IF(I4:I="","qty to confirm",IF(I4:I-V4:V<0,0,I4:I-V4:V)))))}'))
-        req.append(cellf(d, 2, 23, '={"Progress";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)"),P4:P,IF(V4:V>0,IF(I4:I="","Part delivered (qty to confirm)",IF(V4:V>=I4:I,"Delivered","Part delivered")),IF(COUNTIFS(Delivery!B$4:B,A4:A,Delivery!M$4:M,"Planned")+COUNTIFS(Delivery!B$4:B,A4:A,Delivery!M$4:M,"Dispatched")>0,"Planned / dispatched","Not started")))))}'))
-    req.append(cellf("Resources", 2, 15, '={"Committed";ARRAYFORMULA(IF(A4:A="","",SUMIFS(Delivery!F$4:F,Delivery!C$4:C,A4:A,Delivery!E$4:E,B4:B,Delivery!M$4:M,"<>Cancelled")))}'))
+        req.append(cellf(d, 2, 23, '={"Progress";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)"),P4:P,IF(V4:V>0,IF(I4:I="","Part delivered (qty to confirm)",IF(V4:V>=I4:I,"Delivered","Part delivered")),IF(COUNTIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Planned")+COUNTIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Dispatched")>0,"Planned / dispatched","Not started")))))}'))
+    req.append(cellf("Resources", 2, 15, '={"Committed";ARRAYFORMULA(IF(A4:A="","",SUMIF(Delivery!C$4:C&"|"&Delivery!E$4:E&"|"&(Delivery!M$4:M<>"Cancelled"),A4:A&"|"&B4:B&"|TRUE",Delivery!F$4:F)))}'))
     req.append(cellf("Resources", 2, 16, '={"Remaining";ARRAYFORMULA(IF(A4:A="","",IF(F4:F="","to confirm",IF(F4:F-P4:P<0,0,F4:F-P4:P))))}'))
     req.append(cellf("Delivery", 2, 19, DEL_DIV_FORMULA))
     stack = ";".join(f'IFERROR(FILTER({{{d}!A4:A,IF(LEN({d}!A4:A),"{d}","")}},{d}!A4:A<>""),{{"",""}})' for d in TRK_DIVS)
