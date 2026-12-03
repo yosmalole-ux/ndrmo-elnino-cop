@@ -1,0 +1,40 @@
+{
+ "note": "IM Google Sheets kept in step with the COP by tools/im_sync.py. pushed_commit = dashboard commit last written to each sheet.",
+ "tables": {
+  "matrix": {
+   "fileId": "14rcClzJmflCu3wKz89MIlqi3pgKKudbENwTN8kabJe8",
+   "pushed_commit": "a8ba79d6892817b965f2aa6c51cd11f6a6db6ca3",
+   "stamp": "3 Dec 2026 AM"
+  },
+  "comm": {
+   "fileId": "1IEC-bk2JWpylKoA0xN30iJBDIGXqm77mfifJJ8TnX5c",
+   "pushed_commit": "a8ba79d6892817b965f2aa6c51cd11f6a6db6ca3",
+   "stamp": "3 Dec 2026 AM"
+  },
+  "req": {
+   "fileId": "1VSSe5J6MPQqQ2oFfMHlxKCLsorGaYHH5HhQF_nJ7qaw",
+   "pushed_commit": "a8ba79d6892817b965f2aa6c51cd11f6a6db6ca3",
+   "stamp": "3 Dec 2026 AM"
+  },
+  "waf": {
+   "fileId": "1jM2iEtmSDmEcSAh2jNnqvX0I-LBW0CJZEr2veApEcWQ",
+   "pushed_commit": "a8ba79d6892817b965f2aa6c51cd11f6a6db6ca3",
+   "stamp": "3 Dec 2026 AM"
+  },
+  "mrd": {
+   "fileId": "1ZW8Bbw_z3Qn5lKgZu4PA2J2C73OuG9A3rYc6EH7aVek",
+   "pushed_commit": "a8ba79d6892817b965f2aa6c51cd11f6a6db6ca3",
+   "stamp": "3 Dec 2026 AM"
+  },
+  "media": {
+   "fileId": "16_Gb-Ys0vf6Blm5cgH9jT6NPQIjN1WoB_old1IBJWkU",
+   "pushed_commit": "a8ba79d6892817b965f2aa6c51cd11f6a6db6ca3",
+   "stamp": "3 Dec 2026 AM"
+  },
+  "assess": {
+   "fileId": "1PuLxUZpIGJc5Ce2GqmQpOkX2arzkt2uommBhpPMw7EA",
+   "pushed_commit": "a8ba79d6892817b965f2aa6c51cd11f6a6db6ca3",
+   "stamp": "3 Dec 2026 AM"
+  }
+ }
+}

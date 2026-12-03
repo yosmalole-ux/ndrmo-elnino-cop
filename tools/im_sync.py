@@ -356,11 +356,22 @@ def load_values(arg):
     """SheetName=path pairs -> {SheetName: [[...], ...]} (get_values results)."""
     out = {}
     for pair in arg or []:
-        name, path = pair.split("=", 1)
+        name, path = pair.split("=", 1) if "=" in pair else (None, pair)
         j = json.load(open(path, encoding="utf-8"))
         if isinstance(j, list) and j and isinstance(j[0], dict) and "text" in j[0]:
             j = json.loads(j[0]["text"])  # saved MCP content block
-        out[name] = j.get("values", [])
+        if isinstance(j, dict) and "content" in j and isinstance(j["content"], dict):
+            j = j["content"]
+        if isinstance(j, dict) and "sheets" in j:  # get_spreadsheet with grid data: every sheet
+            for sh in j["sheets"]:
+                title = sh.get("properties", {}).get("title")
+                rows = []
+                for d in sh.get("data", []) or []:
+                    for rd in d.get("rowData", []) or []:
+                        rows.append([c.get("formattedValue", "") for c in rd.get("values", []) or []])
+                out[title] = rows
+        else:
+            out[name] = j.get("values", [])
     return out
 
 
