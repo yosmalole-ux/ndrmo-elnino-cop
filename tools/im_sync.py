@@ -202,7 +202,11 @@ DEL_COLS = [("id", "Delivery ID"), ("qref", "Request ID"), ("rid", "Resource ID"
             ("qn", "Qty"), ("qu", "Unit"), ("appr", "Approved by"), ("dappr", "Date approved"), ("ddisp", "Dispatched"),
             ("means", "Means (truck, vessel…)"), ("ddel", "Delivered date"), ("status", "Status"),
             ("recv", "Received by / confirmation"), ("cost", "Cost (FJD)"), ("src", "Source"), ("purpose", "Details"),
-            ("note", "Notes"), ("_div", "Division", "calc")]
+            ("note", "Notes"), ("div", "Division (if no Request ID)"), ("_div", "Division", "calc")]
+
+
+DEL_DIV_FORMULA = ('={"Division";ARRAYFORMULA(IF(A4:A="","",IF(B4:B="",IF(S4:S<>"",S4:S,"no Request ID"),'
+                   'IFERROR(VLOOKUP(B4:B,Lists!$H$2:$I,2,FALSE),"Request ID not found"))))}')
 
 
 def dcols(sp):
@@ -466,7 +470,7 @@ def tracker_grid(stamp):
     def del_f(d, n, all_=False):
         if all_:
             return f'=SUMIFS(Delivery!F4:F,Delivery!E4:E,$A{n},Delivery!M4:M,"Delivered")'
-        return f'SUMIFS(Delivery!F4:F,Delivery!E4:E,$A{n},Delivery!S4:S,"{d}",Delivery!M4:M,"Delivered")'
+        return f'SUMIFS(Delivery!F4:F,Delivery!E4:E,$A{n},Delivery!T4:T,"{d}",Delivery!M4:M,"Delivered")'
 
     def out_f(d, n, all_=False):
         if all_:
@@ -494,12 +498,12 @@ def tracker_grid(stamp):
     h = header(extra="Division not set / National"); rows[h - 1][0] = "Flag"; rows[h - 1][1] = ""
     n = len(rows) + 1
     add(["Deliveries with no or unknown Request ID", "", "", "", "", "",
-         '=COUNTIF(Delivery!S4:S,"Request ID not found")+COUNTIF(Delivery!S4:S,"no Request ID")'])
+         '=COUNTIF(Delivery!T4:T,"Request ID not found")+COUNTIF(Delivery!T4:T,"no Request ID")'])
     add(["Deliveries with an unknown Resource ID", "", "", "", "", "",
          '=SUMPRODUCT((Delivery!C4:C<>"")*ISNA(MATCH(Delivery!C4:C,Resources!A4:A,0)))'])
     n = len(rows) + 1
     add(["Deliveries planned or dispatched (not yet delivered)", ""] +
-        [f'=COUNTIFS(Delivery!S4:S,"{d}",Delivery!M4:M,"Planned")+COUNTIFS(Delivery!S4:S,"{d}",Delivery!M4:M,"Dispatched")' for d in D4] +
+        [f'=COUNTIFS(Delivery!T4:T,"{d}",Delivery!M4:M,"Planned")+COUNTIFS(Delivery!T4:T,"{d}",Delivery!M4:M,"Dispatched")' for d in D4] +
         ['=COUNTIF(Delivery!M4:M,"Planned")+COUNTIF(Delivery!M4:M,"Dispatched")'])
     n = len(rows) + 1
     add(["Resources with quantity to confirm", ""] +
@@ -564,7 +568,7 @@ def tracker_formulas(sheet_ids, byreq_row):
         req.append(cellf(d, 2, 23, '={"Progress";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)"),P4:P,IF(V4:V>0,IF(I4:I="","Part delivered (qty to confirm)",IF(V4:V>=I4:I,"Delivered","Part delivered")),IF(COUNTIFS(Delivery!B$4:B,A4:A,Delivery!M$4:M,"Planned")+COUNTIFS(Delivery!B$4:B,A4:A,Delivery!M$4:M,"Dispatched")>0,"Planned / dispatched","Not started")))))}'))
     req.append(cellf("Resources", 2, 15, '={"Committed";ARRAYFORMULA(IF(A4:A="","",SUMIFS(Delivery!F$4:F,Delivery!C$4:C,A4:A,Delivery!E$4:E,B4:B,Delivery!M$4:M,"<>Cancelled")))}'))
     req.append(cellf("Resources", 2, 16, '={"Remaining";ARRAYFORMULA(IF(A4:A="","",IF(F4:F="","to confirm",IF(F4:F-P4:P<0,0,F4:F-P4:P))))}'))
-    req.append(cellf("Delivery", 2, 18, '={"Division";ARRAYFORMULA(IF(A4:A="","",IF(B4:B="","no Request ID",IFERROR(VLOOKUP(B4:B,Lists!$H$2:$I,2,FALSE),"Request ID not found"))))}'))
+    req.append(cellf("Delivery", 2, 19, DEL_DIV_FORMULA))
     stack = ";".join(f'IFERROR(FILTER({{{d}!A4:A,IF(LEN({d}!A4:A),"{d}","")}},{d}!A4:A<>""),{{"",""}})' for d in TRK_DIVS)
     req.append(cellf("Lists", 1, 7, "={" + stack + "}"))
     req.append(cellf("Lists", 1, 9, '=IFERROR(FILTER(Resources!A4:A,Resources!A4:A<>""),"")'))
@@ -591,7 +595,7 @@ def tracker_formulas(sheet_ids, byreq_row):
         req.append(prot(d, "Filled automatically from the SitReps – change only to correct a request"))
     req.append(prot("Tracker", "Formulas only"))
     req.append(prot("Lists", "Dropdown lists and helper formulas"))
-    for sh, c0 in (("Resources", 15), ("Delivery", 18)):
+    for sh, c0 in (("Resources", 15), ("Delivery", 19)):
         req.append(prot(sh, "Header row and formulas", {"startRowIndex": 0, "endRowIndex": 3}))
         req.append(prot(sh, "Formula columns", {"startRowIndex": 3, "startColumnIndex": c0}))
     return req
