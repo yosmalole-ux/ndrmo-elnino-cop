@@ -756,7 +756,7 @@ def cmd_pull(a):
             pre = sp.get("newid")
             if pre:
                 nums = [int(m.group(1)) for r in lst for m in [re.match(re.escape(pre) + r"(\d+)$", str(r.get(sp["key"], "")))] if m]
-                width = 4 if pre in ("REQ-", "M", "F", "RES-", "DEL-") else 1
+                width = 4 if pre in ("REQ-", "M", "F", "RES-", "DEL-") else 3 if pre == "P-" else 1
                 rec[sp["key"]] = f"{pre}{(max(nums) + 1 if nums else 1):0{width}d}"
             else:
                 rec[sp["key"]] = keystr(d.get(sp["key"])) or f"new{len(lst) + 1}"
