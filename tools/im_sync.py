@@ -323,7 +323,27 @@ TABLES = {
              ("days", "Safe water left"), ("alt", "Other safe source"), ("pop", "Population"), ("hh", "Households"),
              ("d1", "First form"), ("d2", "Last form"), ("lat", "Latitude"), ("lon", "Longitude")],
     "rows": lambda D: D["assess"]["pts"], "key": "rid", "widths": {"name": 28, "days": 18}}]},
-}
+ "cmd": {
+  # Command brief (COP tab) – agreed with Yos on 5 Dec 2026. Ratings and proposals are worked out by
+  # tools/command_brief.py; the team's "Manual rating" and their edits to Decisions are kept.
+  "title": "Command Brief - IAP Tracker", "folder": "1T2rr4NQ-QCz_XPNsywu9T6vKZkSCvzwv", "keys": ["cmd"],
+  "sheets": [
+   {"name": "Objectives", "title": "IAP objectives – rating worked out each update; type in Manual rating to override (clear it to go back to auto)",
+    "cols": [("no", "Objective No."), ("name", "Objective"), ("n", "Actions"), ("overdue", "Past due"), ("pend", "Pending decision"),
+             ("auto", "Auto rating"), ("manual", "Manual rating (On track / At risk / Off track / Done)"),
+             ("why", "Reason for manual rating"), ("rating", "Rating shown on the COP"), ("basis", "Why (auto)")],
+    "rows": lambda D: D["cmd"]["objs"], "key": "no", "widths": {"name": 34, "manual": 22, "why": 34, "basis": 44}},
+   {"name": "Actions", "title": "IAP actions – status and progress (edit Status, Progress, Next step; keep Ref as it is)",
+    "cols": [("ref", "Ref"), ("obj", "Objective No."), ("short", "Action (short)"), ("status", "Status (Done / In progress / Pending decision / Not started)"),
+             ("duew", "Due (as written)"), ("due", "Due date (YYYY-MM-DD)"), ("lead", "Lead"), ("prog", "Progress"),
+             ("gap", "Gap / next step"), ("upd", "Date updated"), ("src", "Sources"), ("act", "Action (IAP text)")],
+    "rows": lambda D: D["cmd"]["acts"], "key": "ref",
+    "widths": {"short": 30, "status": 18, "prog": 60, "gap": 40, "act": 60, "lead": 24}},
+   {"name": "Decisions", "title": "Decisions for command – drafted each update as Proposed; set Status (Proposed / Agreed / Done / Dropped) or reword; add your own rows",
+    "cols": [("id", "Decision ID"), ("obj", "Objective No."), ("ref", "Action Ref"), ("text", "Decision"), ("status", "Status"),
+             ("basis", "Why proposed"), ("note", "Notes")],
+    "rows": lambda D: D["cmd"]["dec"], "key": "id", "append": lambda D: D["cmd"]["dec"], "newid": "P-",
+    "defaults": {"status": "Proposed"}, "widths": {"text": 60, "basis": 44, "note": 34}}]},}
 
 HEADER_ROW = 3  # row 1 title, row 2 note, row 3 headers, data from row 4
 NOTE = ("Kept in step with the El Niño Response COP twice a day. Edit cells here and the next update "
