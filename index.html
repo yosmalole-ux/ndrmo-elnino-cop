@@ -504,16 +504,16 @@ function renderDlv(){
 }
 const GapCtl=L.Control.extend({options:{position:"bottomleft"},onAdd(){
   const c=L.DomUtil.create("div","gapctl"); c.hidden=true; L.DomEvent.disableClickPropagation(c); L.DomEvent.disableScrollPropagation(c);
-  c.addEventListener("change",e=>{ if(e.target.name==="gapitem"){ gapItem=e.target.value; renderGap(); } });
+  c.addEventListener("change",e=>{ if(e.target.name==="gapitem"){ gapItem=e.target.value; renderGap(); drawReq(); if(typeof render==="function") render(); } });
   c.addEventListener("click",e=>{ if(e.target.closest(".gc-min")){ c.classList.toggle("min"); } });
   return c; }});
 const gapCtl=new GapCtl().addTo(map);
 function gapCtlSync(){
   const c=gapCtl.getContainer(); if(!c||!gapLast) return;
-  const on=["UNMET","UNMETPT","DLV"].filter(k=>layerOn[k]); c.hidden=!on.length; if(!on.length) return;
+  const on=["UNMET","UNMETPT","DLV","REQ"].filter(k=>layerOn[k]); c.hidden=!on.length; if(!on.length) return;
   const {rows,br}=gapLast, op=rows.filter(x=>x.open), tbc=op.filter(x=>x.out==null).length, nomap=op.filter(x=>!x.dist).length, gap=op.reduce((s,x)=>s+(x.out||0),0);
   const lab=GCAT[gapItem], lo=[0,...br];
-  let h=`<div class="gc-h"><b>${layerOn.UNMET||layerOn.UNMETPT?"Gap – still to deliver":"Assistance delivered"}</b><button type="button" class="gc-min" aria-label="Minimise or expand">–</button></div><div class="gc-b">
+  let h=`<div class="gc-h"><b>${layerOn.UNMET||layerOn.UNMETPT?"Gap – still to deliver":layerOn.DLV?"Assistance delivered":"Requests by item"}</b><button type="button" class="gc-min" aria-label="Minimise or expand">–</button></div><div class="gc-b">
   <label>Item <select name="gapitem">${Object.entries(GCAT).map(([k,v])=>`<option value="${k}"${k===gapItem?" selected":""}>${esc(v[0])}</option>`).join("")}</select></label>`;
   if(layerOn.UNMET||layerOn.UNMETPT){
     h+=`<div class="gc-l">${esc(lab[1])} by district</div><div class="gc-leg">${br.length?GRAMP.slice(5-br.length-1).map((col,i)=>`<span><i style="background:${col}"></i>${i===br.length?"over "+fmt(br[i-1]):(i?lo[i]+1:1)===br[i]?fmt(br[i]):fmt(i?lo[i]+1:1)+"–"+fmt(br[i])}</span>`).join(""):""}${GBYCOUNT()?"":`<span><i style="background:#d1d5db;border:1px dashed #6b7280"></i>quantity to confirm only</span>`}</div>`;
@@ -522,6 +522,8 @@ function gapCtlSync(){
   }
   if(layerOn.DLV){ const dv=dlvItems().filter(x=>gapItem==="all"||x.c===gapItem), shown=dv.filter(x=>x.lat!=null).length;
     h+=`<div class="gc-l" style="margin-top:6px">Assistance delivered</div><div class="gc-leg">${gapItem==="all"||gapItem==="W"?`<span><i style="background:#0e7490;border-radius:50%"></i>water by WAF truck (${esc(D.cart.sum.first)} – ${esc(D.cart.sum.last)})</span><span><i style="background:#3b5bdb;border-radius:50%"></i>water by sea (to ${esc(D.cart.mar.asof.split(",")[0])})</span>`:""}<span><i class="dlvm"></i>delivered – other items and request rows</span><span><i class="dlvm pl"></i>planned or on the way</span></div><div class="gc-n">${shown} of ${dv.length} deliveries and reported-delivered requests could be placed.</div>`; }
+  if(layerOn.REQ){ const rq=D.req.filter(r=>r.lat!=null&&(!mapDiv()||r.div===mapDiv())&&(gapItem==="all"||gcat(r.item)===gapItem)), pl=new Set(rq.map(r=>r.cid)).size;
+    h+=`<div class="gc-l" style="margin-top:6px">Requests – by status</div><div class="gc-leg">${RQG.map(s=>`<span><i class="rqm" style="--rc:${RQC[s]};width:10px;height:10px"></i>${esc(s)} (${fmt(rq.filter(r=>r.grp===s).length)})</span>`).join("")}</div><div class="gc-n">${fmt(rq.length)} request${rq.length===1?"":"s"} at ${fmt(pl)} place${pl===1?"":"s"} with a position in the tracker${gapItem==="all"?"":" · "+esc(GCAT[gapItem][0])}.</div>`; }
   c.innerHTML=h+`</div>`;
 }
 renderGap();
@@ -787,7 +789,8 @@ function reqBelow(){
 const reqMarkers={};
 function drawReq(){
   groups.REQ.clearLayers();
-  reqGroups().forEach(g=>{
+  reqGroups().forEach(g0=>{
+    const g=g0.filter(r=>gapItem==="all"||gcat(r.item)===gapItem); if(!g.length) return;
     const r0=g[0], grp=RQG.find(s=>g.some(r=>r.grp===s));
     const dim=(mapDiv()&&r0.div!==mapDiv())||(state.tab==="requests"&&(state.rq||state.rqt)&&!g.some(r=>(!state.rq||r.grp===state.rq)&&(!state.rqt||r.req===state.rqt)));
     const icon=L.divIcon({className:"",html:`<span class="rqm${dim?" dim":""}" style="--rc:${RQC[grp]}"></span>`,iconSize:[14,14],iconAnchor:[7,14]});
@@ -879,7 +882,7 @@ function drawMap(){
   divLayer.setStyle(divStyle);
   const counts = drawSites();
   if(lastTab!==state.tab){ defaultLayers(); lastTab=state.tab; }
-  document.querySelectorAll(".lc-n").forEach(s=>{ const k=s.dataset.n; s.textContent = SECTIONS[2].items.some(i=>i[0]===k) ? ` (${counts[k]||0})` : (k==="APROV"?" (15)":k==="ADIST"?" (214)":k==="ADIV"?" (4)":k==="ASSETS"?` (${D.waf.assets.length})`:k==="MRD"?` (${D.mrd.filter(m=>m.lat!=null).length} of ${D.mrd.length})`:k==="UNMET"?` (${gapLast?Object.values(gapLast.by).filter(a=>a.open).length:0} districts)`:k==="UNMETPT"?` (${gapLast?new Set(gapLast.rows.filter(x=>x.lat!=null&&x.open).map(x=>x.lat.toFixed(3)+","+x.lon.toFixed(3))).size:0} places)`:k==="DLV"?` (${gapLast?dlvItems().filter(x=>x.lat!=null).length+D.cart.pts.length+D.cart.mar.rows.length:0} points)`:k==="REQ"?` (${reqGroups().length} places)`:k==="RES"?` (${resPlaces().length} places)`:k==="BHDEP"?` (${D.bhdeploy?D.bhdeploy.sites.filter(s=>s.lat!=null).length:0} of 15 sites)`:k==="ASSESS"?` (${(D.assess?D.assess.pts.filter(p=>p.lat!=null).length:0)} places)`:k==="CART"?` (${D.cart.pts.length} places)`:k==="MCART"?` (${D.cart.mar.rows.length} sites)`:k==="FILL"?` (${FILLPTS.length})`:k==="ROADS"?` (${LN.roads.length})`:k==="RIVERS"?` (${LN.rivers.length})`:""); });
+  document.querySelectorAll(".lc-n").forEach(s=>{ const k=s.dataset.n; s.textContent = SECTIONS[2].items.some(i=>i[0]===k) ? ` (${counts[k]||0})` : (k==="APROV"?" (15)":k==="ADIST"?" (214)":k==="ADIV"?" (4)":k==="ASSETS"?` (${D.waf.assets.length})`:k==="MRD"?` (${D.mrd.filter(m=>m.lat!=null).length} of ${D.mrd.length})`:k==="UNMET"?` (${gapLast?Object.values(gapLast.by).filter(a=>a.open).length:0} districts)`:k==="UNMETPT"?` (${gapLast?new Set(gapLast.rows.filter(x=>x.lat!=null&&x.open).map(x=>x.lat.toFixed(3)+","+x.lon.toFixed(3))).size:0} places)`:k==="DLV"?` (${gapLast?dlvItems().filter(x=>x.lat!=null).length+D.cart.pts.length+D.cart.mar.rows.length:0} points)`:k==="REQ"?` (${reqGroups().filter(g=>g.some(r=>gapItem==="all"||gcat(r.item)===gapItem)).length} places)`:k==="RES"?` (${resPlaces().length} places)`:k==="BHDEP"?` (${D.bhdeploy?D.bhdeploy.sites.filter(s=>s.lat!=null).length:0} of 15 sites)`:k==="ASSESS"?` (${(D.assess?D.assess.pts.filter(p=>p.lat!=null).length:0)} places)`:k==="CART"?` (${D.cart.pts.length} places)`:k==="MCART"?` (${D.cart.mar.rows.length} sites)`:k==="FILL"?` (${FILLPTS.length})`:k==="ROADS"?` (${LN.roads.length})`:k==="RIVERS"?` (${LN.rivers.length})`:""); });
 }
 function fitTo(div){
   if(div && div!=="National" && D.bounds[div]) map.fitBounds(D.bounds[div],{padding:[20,20],maxZoom:9});
