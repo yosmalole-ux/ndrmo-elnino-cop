@@ -320,7 +320,7 @@ def do_highlights(prs, D, T, notes, asof):
                 f"IAP {C['iap']['no']} action tracker ({asof}); DivEOC and NEOC reports.")
     big = {"pct": f"{b['pct']}%", "water": ml(ti['waf'] + ti['sea']), "open": f"{ti['open']:,}", "over": str(ti['overdue'])}
     small = {
-        "pct": f"of {b['tot']:,} monitored rural communities Critical or source failed – {b['ppl']:,} people; {b['nowater']} with no water",
+        "pct": f"of {b['tot']:,} monitored rural communities Critical or source failed – " + (f"{b['ppl']:,} people; " if b.get('ppl') is not None else "") + f"{b['nowater']} with no water",
         "water": f"water delivered since 30 Oct – {ml(ti['waf'])} by WAF trucks (to {ti['waf_to']}), {ml(ti['sea'])} by sea",
         "open": f"open requests ({ti['logged']:,} logged; {ti['delivered']} delivered) – {ti['noqty']} still need a quantity",
         "over": f"IAP {C['iap']['no']} actions past due · {ti['done']} of {ti['acts']} reported done",
