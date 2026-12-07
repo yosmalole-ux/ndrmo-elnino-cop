@@ -18,6 +18,7 @@ division counted once).
     date (D.cart.pts "last"); sea and bottled-water records carry no reliable date, so they are not
     in this figure.
 Open carting requests = distinct places with an Open or In progress "Water carting (L)" request.
+Run automatically at the end of tools/command_brief.py (same --asof), so each scheduled run refreshes it.
 """
 import argparse, datetime as dt, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -167,17 +168,13 @@ def main():
              ["Fuel, vehicles and funds – requests", nd(["Fuel (L)", "Vehicle", "Funds (FJD)"])],
              ["Other – places", nd(["Other"])]]
 
-    # ---- what the DivEOCs report themselves (kept from the last run; added to from reports)
-    old = D.get("situ") or {}
-    reported = old.get("reported") or [
-        ["Western", "Ra: 97 of 105 identified communities covered by carting (9 trucks: 5 WAF, 4 Fiji Water Foundation)", "Western SitRep No. 24, 6 Dec"],
-        ["Western", "Nadroga/Navosa: 272 communities depend on routine carting; 134 mainland communities awaiting delivery; 428 requests", "Western SitRep No. 24, 6 Dec"],
-        ["Western", "WAF West: 477 of 640 service requests facilitated on 6 Dec, 163 pending (Nadi 90)", "Western SitRep No. 24, 6 Dec"],
-        ["Northern", "WAF carted 2,983,000 L to 506 communities, 30 Nov–3 Dec; 121 of 139 Red sites not on the WAF schedule", "Northern Update No. 41, 6 Dec; NEOC PM handover, 6 Dec"],
-        ["Northern", "MLC Vatulawa: 1,472,191 L to 24 communities by sea", "Northern Update No. 41, 6 Dec"],
-        ["Central", "CCD: 8 carting deliveries on 6 Dec; 40 of 80 requests since 22 Nov still pending", "Central Situational Update 22, 6 Dec"],
-        ["Eastern", "Bottled water landed at Batiki, Cicia and Namuka; Kokomo barge 90,000 L to Dravuni (Kadavu)", "Eastern DivEOC update, 6 Dec"],
-    ]
+    # ---- what the DivEOCs report themselves: the division bullets of the command brief (D.cmd.text.divs),
+    # which each run refreshes from the newest DivEOC reports
+    reported = []
+    for d in DIVS:
+        x = (D["cmd"]["text"].get("divs") or {}).get(d) or {}
+        for bl in x.get("b") or []:
+            reported.append([d, bl, x.get("src", "")])
 
     D["situ"] = {"asof": a.asof, "served": sv, "land": land_card, "sea": sea_card, "bottled": bott_card,
                  "tanks": tank_card, "bh": bh_card, "assess": as_card, "needs": needs, "reported": reported,

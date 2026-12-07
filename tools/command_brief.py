@@ -149,3 +149,8 @@ if __name__ == "__main__":
     ap.add_argument("--asof", required=True)
     a = ap.parse_args()
     run(a.today, a.asof)
+    # Situation update tab (D.situ) is worked out from the same data – refresh it on every run (agreed 7 Dec)
+    import subprocess, sys, os
+    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "situation.py"),
+                        "--asof", a.asof], capture_output=True, text=True)
+    print("situation.py:", "ok" if r.returncode == 0 else "FAILED\n" + r.stderr[-2000:], file=sys.stderr)
