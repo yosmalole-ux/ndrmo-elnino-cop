@@ -74,6 +74,38 @@ def main():
         div = x.get("div") or reqdiv.get(x.get("qref") or "", "") or ""
         served.setdefault(key(x["to"], div), set()).add("bottled")
 
+    # ---- Community Water Status (the 913 communities the divisions reported; D.comm): which of them have
+    # been served – same name in the same division, or a land/sea carting point of that division within 1 km
+    import math
+    pts = [(p.get("div"), p.get("lat"), p.get("lon")) for p in land if p.get("lat") is not None] + \
+          [(r.get("div"), r.get("lat"), r.get("lon")) for r in sea if r.get("lat") is not None]
+    def near(div, lat, lon):
+        for d, a2, o2 in pts:
+            if d == div and abs(a2 - lat) < 0.012 and abs(o2 - lon) < 0.012:
+                dy = (a2 - lat) * 111.0; dx = (o2 - lon) * 111.0 * math.cos(math.radians(lat))
+                if dx * dx + dy * dy <= 1.0:
+                    return True
+        return False
+    CWS_ST = ["Source failed / no water", "Critical", "Approaching critical", "Normal", "No data"]
+    cws = {d: {"n": 0, "served": 0, "st": {s: 0 for s in CWS_ST}, "st_served": {s: 0 for s in CWS_ST}} for d in DIVS + ["All"]}
+    dates = []
+    for c in D.get("comm") or []:
+        d = c.get("division")
+        if d not in DIVS:
+            continue
+        st = c.get("status") if c.get("status") in CWS_ST else "No data"
+        hit = key(c.get("community"), d) in served or (c.get("lat") is not None and near(d, c["lat"], c["lon"]))
+        for g in (d, "All"):
+            cws[g]["n"] += 1; cws[g]["st"][st] += 1
+            if hit:
+                cws[g]["served"] += 1; cws[g]["st_served"][st] += 1
+        if c.get("date"):
+            dates.append(c["date"])
+    cws_info = {"by": cws, "asof": "latest division reports to 26 Nov" if "26 Nov" in dates else "",
+                "note": "Communities on the Community Water Status list (as reported by the divisions) that match a place "
+                        "served – same name in the same division, or a land or sea carting point of that division within 1 km. "
+                        "The list itself has no 'water received' field."}
+
     opencart = set()
     for r in R:
         if r.get("item") == "Water carting (L)" and r.get("rstat") in ("Open", "In progress"):
@@ -149,7 +181,7 @@ def main():
     tgt = sum(r[2] for r in AS["prog"] if isinstance(r[2], (int, float)))
     done = sum(min(r[3], r[2]) for r in AS["prog"] if isinstance(r[2], (int, float)) and r[2])
     named = sum(1 for p in AS["pts"] if p.get("named"))
-    as_card = {"target": tgt, "done": done, "places": len(AS["pts"]), "named": named, "forms": AS["forms"],
+    as_card = {"communities": named, "unrec": len(AS["pts"]) - named, "target": tgt, "done": done, "places": len(AS["pts"]), "named": named, "forms": AS["forms"],
                "asof": AS["asof"],
                "low": sum(1 for p in AS["pts"] if (p.get("days") or "").startswith(("0 days", "1–7", "8–14"))),
                "empty": sum(1 for p in AS["pts"] if (p.get("days") or "").startswith("0 days"))}
@@ -176,7 +208,7 @@ def main():
         for bl in x.get("b") or []:
             reported.append([d, bl, x.get("src", "")])
 
-    D["situ"] = {"asof": a.asof, "served": sv, "land": land_card, "sea": sea_card, "bottled": bott_card,
+    D["situ"] = {"asof": a.asof, "served": sv, "cws": cws_info, "land": land_card, "sea": sea_card, "bottled": bott_card,
                  "tanks": tank_card, "bh": bh_card, "assess": as_card, "needs": needs, "reported": reported,
                  "def": ("Communities served = distinct communities or sites that have received emergency water at least once "
                          "since 30 Oct by land carting, sea carting or bottled water, each counted once. Land carting counts "
@@ -185,7 +217,7 @@ def main():
                          "count different things and are shown as reported, not added up.")}
     write_D(D)
     print(json.dumps({"served": sv["all"], "land": sv["land"]["All"], "sea": sv["sea"]["All"], "bottled": sv["bottled"]["All"],
-                      "in_more_than_one": sv["both"], "recent": sv["recent"], "recent_to": sv["recent_to"], "open_carting": sv["open"],
+                      "in_more_than_one": sv["both"], "cws_all": cws["All"], "cws_div": {d: [cws[d]["n"], cws[d]["served"]] for d in DIVS}, "recent": sv["recent"], "recent_to": sv["recent_to"], "open_carting": sv["open"],
                       "excluded": sv["excluded"], "trips": land_card["trips"], "bottled_card": bott_card, "tanks": {k: v for k, v in tank_card.items() if k != "bydiv"},
                       "bh": bh_card, "assess": as_card}, ensure_ascii=False, indent=1))
 
