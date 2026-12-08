@@ -730,6 +730,8 @@ function reqPanel(){
   <div class="note" style="margin-top:8px">Detail differs by division: Western lists Nadroga/Navosa and Nadi requests with population and date; Central's carting register gives volumes and delivery status; Northern's request list gives people and estimated cost (in the notes) but few volumes; Eastern now names Lau and Kadavu villages. A community with a carting and a tank request appears twice.</div>
   <div class="note" style="margin-top:6px">Map: teardrop markers at communities matched to the community water list (${reqGroups().length} places); the rest have no confirmed position yet. Water filling points are shown for reference. Tracker workbook: Requests, Resources and Offers Tracker – 3 Dec 2026 (Requests sheet; request IDs are permanent).</div>`;
 }
+/* Available = Remaining with status Available or Committed; offers and partner stock still to confirm are counted separately (Yos, 8 Dec 2026). */
+const AV_OK=["Available","Committed"], AV_TC=["To confirm","Offered","Awaiting approval"];
 function gapStats(div){
   const IT=["Water carting (L)","Tank 5,000 L","Tank 10,000 L","Collapsible container","Bottled water (cartons)","Purification tablets","Hygiene kit","Fuel (L)","Funds (FJD)","Borehole / pump","Vehicle","Other"];
   const UN={"Water carting (L)":"L","Tank 5,000 L":"tanks","Tank 10,000 L":"tanks","Collapsible container":"pieces","Bottled water (cartons)":"cartons","Purification tablets":"tablets","Hygiene kit":"kits","Fuel (L)":"L","Funds (FJD)":"FJD","Borehole / pump":"units","Vehicle":"vehicles","Other":""};
@@ -741,13 +743,16 @@ function gapStats(div){
     const rs=op.filter(r=>r.item===it);
     const req=rs.reduce((s,r)=>s+(+r.qn||0),0);
     const out=rs.reduce((s,r)=>s+Math.max(0,(+r.qn||0)-(dByRef[r.ref]||0)),0);
-    const av=R.avail.filter(a=>a.item===it&&(!div||a.div===div)&&typeof a.rem==="number").reduce((s,a)=>s+a.rem,0);
-    const dl=R.asg.filter(a=>a.item===it&&a.status==="Delivered"&&(!div||(a.qref?reqDiv[a.qref]:a.div)===div)).reduce((s,a)=>s+(+a.qn||0),0);
-    return {it,u:UN[it],req,av,dl,rg:req-av,dg:out};
+    const rem=a=>a.item===it&&(!div||a.div===div)&&typeof a.rem==="number";
+    const av=R.avail.filter(a=>rem(a)&&AV_OK.includes(a.status)).reduce((s,a)=>s+a.rem,0);
+    const tc=R.avail.filter(a=>rem(a)&&AV_TC.includes(a.status)).reduce((s,a)=>s+a.rem,0);
+    const dls=R.asg.filter(a=>a.item===it&&a.status==="Delivered"&&(!div||(a.qref?reqDiv[a.qref]:a.div)===div));
+    const dl=dls.reduce((s,a)=>s+(+a.qn||0),0), unl=dls.filter(a=>!a.qref).reduce((s,a)=>s+(+a.qn||0),0);
+    return {it,u:UN[it],req,av,tc,dl,unl,rg:req-av,dg:out};
   });
 }
 function gapChart(){
-  const div=mapDiv(), rows=gapStats(div).filter(x=>x.req||x.av||x.dg);
+  const div=mapDiv(), rows=gapStats(div).filter(x=>x.it!=="Other"&&(x.req||x.av||x.tc||x.dg));
   if(!rows.length) return "";
   const W=1000, L=230, CW=(W-L)/2, HALF=105, rh=30, top=44, H=top+rows.length*rh+6;
   const short="var(--c-req)", surplus="var(--c-res)";
@@ -760,20 +765,22 @@ function gapChart(){
   rows.forEach((x,i)=>{
     const y=top+i*rh, m=Math.max(Math.abs(x.rg),Math.abs(x.dg),1);
     if(i%2===0) s+=`<rect x="0" y="${y-3}" width="${W}" height="${rh}" fill="var(--navy-soft)" opacity=".45"/>`;
-    s+=`<text x="8" y="${y+rh/2+1}" font-size="12.5" fill="var(--ink)">${esc(x.it)}</text>`;
-    const tip=`${x.it}${div?" – "+div:" – all divisions"}: requested (open) ${val(x.req,x.u)} · available ${val(x.av,x.u)} · delivered ${val(x.dl,x.u)} · resource gap ${val(x.rg,x.u)} · delivery gap ${val(x.dg,x.u)}`;
+    const unlTxt=x.unl?`${val(x.unl,x.u)} delivered not linked to a request`:"";
+    s+=unlTxt?`<text x="8" y="${y+11}" font-size="12.5" fill="var(--ink)">${esc(x.it)}</text><text x="8" y="${y+23}" font-size="10" fill="var(--muted)">${esc(unlTxt)}</text>`:`<text x="8" y="${y+rh/2+1}" font-size="12.5" fill="var(--ink)">${esc(x.it)}</text>`;
+    const tip=`${x.it}${div?" – "+div:" – all divisions"}: requested (open) ${val(x.req,x.u)} · available, confirmed ${val(x.av,x.u)} · offers/partner stock to confirm ${val(x.tc,x.u)} (not counted) · delivered ${val(x.dl,x.u)}${x.unl?` (of which ${val(x.unl,x.u)} not linked to a request, so not set against any request)`:""} · resource gap ${val(x.rg,x.u)} · delivery gap ${val(x.dg,x.u)}`;
     [x.rg,x.dg].forEach((v,k)=>{
       const cx=L+CW*k+CW/2, w=Math.abs(v)/m*HALF, bx=v>=0?cx+1:cx-1-w;
       if(v) s+=`<rect x="${bx}" y="${y+5}" width="${Math.max(w,2)}" height="${rh-16}" rx="3" fill="${v>0?short:surplus}"><title>${esc(tip)}</title></rect>`;
-      s+=`<text x="${v<0?cx-w-6:cx+w+6}" y="${y+rh/2+1}" font-size="11.5" text-anchor="${v<0?"end":"start"}" fill="var(--ink)">${v?val(v,x.u):"0"}</text>`;
+      const ex=k===0&&x.tc?` (+${fmt(Math.round(x.tc))} to confirm)`:"";
+      s+=`<text x="${v<0?cx-w-6:cx+w+6}" y="${y+rh/2+1}" font-size="11.5" text-anchor="${v<0?"end":"start"}" fill="var(--ink)">${v?val(v,x.u):"0"}${ex?`<tspan fill="var(--muted)" font-size="10.5">${esc(ex)}</tspan>`:""}</text>`;
       s+=`<rect x="${L+CW*k}" y="${y-3}" width="${CW}" height="${rh}" fill="transparent"><title>${esc(tip)}</title></rect>`; });
   });
   s+=`</svg>`;
-  const tbl=`<details style="margin-top:4px"><summary class="note" style="cursor:pointer">Show as a table</summary><div class="tblwrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Requested (open)</th><th>Available</th><th>Delivered</th><th>Resource gap</th><th>Delivery gap</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.it)}</td><td>${esc(x.u)}</td><td>${fmt(x.req)}</td><td>${fmt(x.av)}</td><td>${fmt(x.dl)}</td><td><b>${val(x.rg,"")}</b></td><td><b>${val(x.dg,"")}</b></td></tr>`).join("")}</tbody></table></div></details>`;
-  return `<div class="card section"><div class="panel-head"><h2>Gaps by item${div?" – "+esc(div):" – all divisions"}</h2><span class="note">Same figures as the "Gaps by item" section of the tracker's Tracker tab (columns J–M)</span></div>
-  <div class="legend" style="padding:0"><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${short}"></i>Still needed (gap)</span><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${surplus}"></i>More available than requested</span><span>Each row has its own scale – compare the two bars within an item, not between items (units differ).</span></div>
+  const tbl=`<details style="margin-top:4px"><summary class="note" style="cursor:pointer">Show as a table</summary><div class="tblwrap"><table><thead><tr><th>Item</th><th>Unit</th><th>Requested (open)</th><th>Available (confirmed)</th><th>To confirm (not counted)</th><th>Delivered</th><th>Delivered, not linked to a request</th><th>Resource gap</th><th>Delivery gap</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.it)}</td><td>${esc(x.u)}</td><td>${fmt(x.req)}</td><td>${fmt(x.av)}</td><td>${fmt(x.tc)}</td><td>${fmt(x.dl)}</td><td>${fmt(x.unl)}</td><td><b>${val(x.rg,"")}</b></td><td><b>${val(x.dg,"")}</b></td></tr>`).join("")}</tbody></table></div></details>`;
+  return `<div class="card section"><div class="panel-head"><h2>Gaps by item${div?" – "+esc(div):" – all divisions"}</h2><span class="note">Same figures as the "Gaps by item" section of the tracker's Tracker tab (columns J–N)</span></div>
+  <div class="legend" style="padding:0"><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${short}"></i>Still needed (gap)</span><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${surplus}"></i>More available than requested</span><span>Each row has its own scale – compare the two bars within an item, not between items (units differ).</span><span>Grey “(+n to confirm)” = offers and partner stock not yet confirmed – not counted as available.</span></div>
   ${s}${tbl}
-  <div class="note">Requested = open requests with a number (requests with quantity to confirm are not counted). Available = Remaining on the Resources tab${div?` with division ${esc(div)}`:""}. Delivery gap = still to deliver on open requests (requested − delivered against each request). Hover a bar for requested, available and delivered.</div></div>`;
+  <div class="note">Requested = open requests with a number (requests with quantity to confirm are not counted, so the red bars are a minimum). Available = Remaining on the Resources tab with status Available or Committed${div?` and division ${esc(div)}`:""}; offers and partner stock with status To confirm, Offered or Awaiting approval are shown in grey and not counted. Delivery gap = still to deliver on open requests (requested − delivered against each request); deliveries without a Request ID – such as WAF land carting, logged per station and day – are not set against any request, so for water carting the delivery gap is close to the amount requested. “Other” is not shown: its requests and resources are in mixed units. Hover a bar for the figures.</div></div>`;
 }
 function reqBelow(){
   const all=reqFiltered(false), rs=reqFiltered(true);

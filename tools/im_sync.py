@@ -439,7 +439,8 @@ def tracker_grid(stamp):
     add([f"Requests, resources and deliveries – summary by division (formulas only; do not type here) – COP {stamp}"])
     info["titles"].append(1)
     add(["Open requests leave out Cancelled, Duplicate, Closed and Delivered (reported). Requests without a number "
-         "count under 'Qty to confirm' and are not in the quantities. Available = Remaining on the Resources tab."])
+         "count under 'Qty to confirm' and are not in the quantities. Available = Remaining on the Resources tab with status "
+         "Available or Committed; offers and partner stock still to confirm are shown separately (block 6, column I) and not counted."])
     add()
     # 1 at a glance
     title("1. Requests at a glance")
@@ -497,22 +498,35 @@ def tracker_grid(stamp):
             return f"=SUM(C{n}:F{n})"
         return f'SUMIFS({d}!W4:W,{d}!H4:H,$A{n})'
 
+    # Available counts only status Available or Committed; To confirm / Offered / Awaiting approval
+    # are counted separately in column I of block 6 (Yos, 8 Dec 2026).
+    AV_OK, AV_TC = ("Available", "Committed"), ("To confirm", "Offered", "Awaiting approval")
+
+    def sums(n, extra, sts):
+        # one SUMIFS per status (an array criterion {"a","b"} only takes the first value in Google Sheets)
+        return "+".join(f'SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n}{extra},Resources!K4:K,"{s}")' for s in sts)
+
     def av_f(d, n, all_=False):
         if all_:
-            return f"=SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n})"
-        if d == "__unset__":
-            return (f'SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"Not specified")'
-                    f'+SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"National")'
-                    f'+SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"")')
-        return f'SUMIFS(Resources!Q4:Q,Resources!B4:B,$A{n},Resources!I4:I,"{d}")'
+            return "=" + sums(n, "", AV_OK)
+        if d == "__unset__":  # everything not under one of the four divisions (Not specified, National, blank)
+            return f"G{n}-SUM(C{n}:F{n})"
+        return sums(n, f',Resources!I4:I,"{d}"', AV_OK)
 
     out_start = block("3. Gap: requested − delivered (still to deliver on open requests)", out_f)
     rq = block("4. Requested (open requests)", req_f)
     dl = block("5. Delivered (Delivery rows with status Delivered)", del_f)
-    av = block("6. Available (Remaining on the Resources tab)", av_f, extra="Division not set / National")
+    av = block("6. Available – confirmed (Remaining on the Resources tab, status Available or Committed)", av_f,
+               extra="Division not set / National")
+    rows[av - 2] = rows[av - 2][:8] + ["Offers / partner stock to confirm (all divisions, not counted)"]
+    for i, it in enumerate(ITEMS):
+        rows[av - 1 + i] = rows[av - 1 + i][:8] + ["=" + sums(av + i, "", AV_TC)]
     for i, it in enumerate(ITEMS):
         n = gap_start + i
-        rows[n - 1] = [it, UNIT[it]] + [f"={c}{rq + i}-{c}{av + i}" for c in "CDEFG"] + [""]
+        if it == "Other":
+            rows[n - 1] = [it, "", "mixed units – not summed (see blocks 4–6)", "", "", "", "", ""]
+        else:
+            rows[n - 1] = [it, UNIT[it]] + [f"={c}{rq + i}-{c}{av + i}" for c in "CDEFG"] + [""]
     # 7 flags
     title("7. Flags")
     h = header(extra="Division not set / National"); rows[h - 1][0] = "Flag"; rows[h - 1][1] = ""
@@ -543,11 +557,16 @@ def tracker_grid(stamp):
     info["query"] = '=QUERY({' + q + '},"select Col1,Col2,Col5,Col8,Col9,Col10,Col22,Col23,Col24,Col16,Col25 where Col1 is not null",0)'
     # Side panel (Yos, 4 Dec 2026): gaps by item, all divisions – columns J:M beside blocks 1–2,
     # referencing the All divisions column of block 2 (resource gap) and block 3 (delivery gap).
-    side = [["Gaps by item – all divisions", "", "", ""],
-            ["Item", "Unit", "Resource gap (requested − available)", "Delivery gap (requested − delivered)"]]
+    side = [["Gaps by item – all divisions", "", "", "", ""],
+            ["Item", "Unit", "Resource gap (requested − available)", "Delivery gap (requested − delivered)",
+             "Offers / stock to confirm (not counted)"]]
     for i, it in enumerate(ITEMS):
-        side.append([f"=A{gap_start + i}", f"=B{gap_start + i}", f"=G{gap_start + i}", f"=G{out_start + i}"])
-    side.append(["Negative resource gap = more available than requested. Delivery gap = still to deliver on open requests (block 3).", "", "", ""])
+        if it == "Other":
+            side.append([f"=A{gap_start + i}", "", "mixed units", "mixed units", ""])
+        else:
+            side.append([f"=A{gap_start + i}", f"=B{gap_start + i}", f"=G{gap_start + i}", f"=G{out_start + i}", f"=I{av + i}"])
+    side.append(["Negative resource gap = more available (confirmed) than requested. Delivery gap = still to deliver on open requests (block 3).", "", "", "", ""])
+    side.append(["Water carting: WAF land carting is logged per station and day without a Request ID, so it is not set against requests – the delivery gap is close to the amount requested (see block 5 for litres delivered).", "", "", "", ""])
     info["side"] = {"row": 4, "col": "J", "rows": side, "title_row": 4, "header_row": 5}
     return rows, info
 
