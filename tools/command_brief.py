@@ -98,7 +98,10 @@ def run(today, asof):
     for a in sorted(acts, key=lambda a: (a["status"] != "Pending decision", -a["late"], a["ref"])):
         if not (a["od"] or a["status"] == "Pending decision"):
             continue
-        did = "D-" + a["ref"]; live.add(did)
+        # IAP 17 drafts kept the id D-<ref>; from IAP 18 the IAP number is in the id (D18-<ref>) so a new IAP
+        # never revives or overwrites the previous IAP's decisions (refs repeat between IAPs)
+        no = C["iap"]["no"]
+        did = ("D-" if no <= 17 else f"D{no}-") + a["ref"]; live.add(did)
         why = ("pending decision" if a["status"] == "Pending decision" else a["status"].lower()) + \
               (f", {a['late']} day{'s' if a['late'] != 1 else ''} past due" if a["od"] else "")
         gap = (a.get("gap") or "").strip()
@@ -108,7 +111,7 @@ def run(today, asof):
         basis = f"IAP {C['iap']['no']} {a['ref']} – {why} (due {a['duew']})"
         d = byid.get(did)
         if d is None:
-            d = {"id": did, "obj": a["obj"], "ref": a["ref"], "text": text, "basis": basis, "status": "Proposed",
+            d = {"id": did, "iap": C["iap"]["no"], "obj": a["obj"], "ref": a["ref"], "text": text, "basis": basis, "status": "Proposed",
                  "note": "", "auto": text}
             dec.append(d); byid[did] = d
         else:
@@ -120,7 +123,7 @@ def run(today, asof):
                 d["text"] = text
             d["auto"] = text
     for d in dec:
-        if d["id"].startswith("D-") and d["id"] not in live and d.get("status") == "Proposed":
+        if re.match(r"D\d*-", d["id"]) and d["id"] not in live and d.get("status") == "Proposed":
             d["status"] = "Lapsed"
     # tiles
     req = [r for r in D["req"] if r.get("rstat") == "Open"]
