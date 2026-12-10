@@ -69,9 +69,10 @@ def num(v):
 
 
 def merge(D, g, title):
-    asg = D["res"]["asg"]
-    by_key = {x.get("wkey"): x for x in asg if x.get("wkey")}
-    nums = [int(x["id"][4:]) for x in asg if str(x.get("id", "")).startswith("DEL-") and x["id"][4:].isdigit()]
+    # WAF land carting goes to the Water Carting Requests sheet (D.cdel) since 10 Dec 2026; DEL- numbers stay unique
+    asg = D.setdefault("cdel", [])
+    by_key = {x.get("wkey"): x for x in asg + D["res"]["asg"] if x.get("wkey")}
+    nums = [int(x["id"][4:]) for x in asg + D["res"]["asg"] if str(x.get("id", "")).startswith("DEL-") and x["id"][4:].isdigit()]
     nxt = max(nums or [0]) + 1
     new, changed = [], []
     for (d, region, station), a in g.items():
@@ -113,7 +114,7 @@ def main():
     write_D(D)
     if a.seed_out and new:
         from openpyxl import Workbook
-        sp = next(s for s in TABLES["req"]["sheets"] if s["name"] == "Delivery")
+        sp = next(s for s in TABLES["carting"]["sheets"] if s["name"] == "Deliveries")
         wb = Workbook(); ws = wb.active; ws.title = "seed"
         for r in new:
             ws.append([cellval(r.get(f)) for f, _ in dcols(sp)])

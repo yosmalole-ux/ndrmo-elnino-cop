@@ -25,6 +25,7 @@ import argparse, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+MOVED = "Moved to carting sheet"  # same as tracker_migrate.MOVED
 STATE = os.path.join(HERE, "im_state.json")
 
 # ----------------------------------------------------------------------------- helpers
@@ -205,6 +206,9 @@ DEL_COLS = [("id", "Delivery ID"), ("qref", "Request ID"), ("rid", "Resource ID"
             ("note", "Notes"), ("div", "Division (if no Request ID)"), ("_div", "Division", "calc")]
 
 
+CREQ_COLS = [REQ_COLS[0], ("div", "Division")] + REQ_COLS[1:]
+CDEL_COLS = [c for c in DEL_COLS if c[0] not in ("div", "_div")] + [("div", "Division")]
+
 DEL_DIV_FORMULA = ('={"Division";ARRAYFORMULA(IF(A4:A="","",IF(B4:B="",IF(S4:S<>"",S4:S,"no Request ID"),'
                    'IFERROR(VLOOKUP(B4:B,Lists!$H$2:$I,2,FALSE),"Request ID not found"))))}')
 
@@ -246,6 +250,19 @@ TABLES = {
    {"name": "Delivery", "title": "Deliveries – one row per dispatch, linked to a Request ID and a Resource ID (team updates this)",
     "cols": DEL_COLS, "rows": lambda D: D["res"]["asg"], "key": "id", "append": lambda D: D["res"]["asg"], "newid": "DEL-",
     "widths": {"to": 28, "purpose": 30, "note": 30, "src": 26, "item": 20}}]},
+ "carting": {
+  # Water carting requests and deliveries, moved out of the Requests tracker (option 2 agreed with Yos, 10 Dec 2026).
+  # One sheet for all divisions. Delivered / Outstanding / Progress are ARRAYFORMULAs in the header row (never written).
+  "title": "Water Carting Requests", "folder": "1NWUS98gd-Qa8YxfGiIR4zzn_yJ-XAm3u", "keys": ["creq", "cdel"],
+  "sheets": [
+   {"name": "Requests", "title": "Water carting requests – all divisions (filled from the SitReps; correct here if needed)",
+    "cols": CREQ_COLS, "rows": lambda D: D.get("creq", []), "key": "ref", "append": lambda D: D.setdefault("creq", []),
+    "newid": "REQ-", "defaults": {"grp": "Open", "item": "Water carting (L)", "qu": "L", "rstat": "Open"},
+    "widths": {"name": 30, "req": 24, "qty": 24, "notes": 36, "src": 30, "div": 12}},
+   {"name": "Deliveries", "title": "Water carting deliveries – one row per dispatch, or per WAF station and day (team updates this)",
+    "cols": CDEL_COLS, "rows": lambda D: D.get("cdel", []), "key": "id", "append": lambda D: D.setdefault("cdel", []),
+    "newid": "DEL-", "defaults": {"item": "Water carting (L)", "qu": "L"},
+    "widths": {"to": 28, "purpose": 36, "note": 30, "src": 26, "means": 24}}]},
  "needs": {
   "title": "Priority Needs and Funding", "folder": "1jliGnlYn9gBPJBjUMPnO0vdu6m5U9Ciu", "keys": ["res"],
   "sheets": [
@@ -388,6 +405,14 @@ def cmd_export(a):
                     if isinstance(c.value, str):
                         c.number_format = "@"
             ws.freeze_panes = f"A{HEADER_ROW + 1}"
+        if t == "carting":
+            ws = wb.create_sheet("Summary")
+            for r in carting_summary_rows(a.stamp):
+                ws.append([None if str(v).startswith("=") else v for v in r])  # formulas set after upload (update_formulas)
+            ws["A1"].font = Font(bold=True, size=12)
+            for c in ws[3]:
+                c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1F3A5F")
+            ws.column_dimensions["A"].width = 46
         if "extra_tabs" in T:
             info = build_tracker_tab(wb, a.stamp)
             build_lists_tab(wb)
@@ -421,7 +446,8 @@ def tracker_grid(stamp):
     5 outstanding, 6 available, 7 flags, 8 by request. Returns (rows, info)."""
     from tracker_migrate import ITEMS, UNIT
     D4 = TRK_DIVS
-    OPEN = ',{d}!P4:P,"<>Cancelled",{d}!P4:P,"<>Duplicate",{d}!P4:P,"<>Closed",{d}!P4:P,"<>Delivered (reported)"'
+    OPEN = (',{d}!P4:P,"<>Cancelled",{d}!P4:P,"<>Duplicate",{d}!P4:P,"<>Closed",{d}!P4:P,"<>Delivered (reported)"'
+            ',{d}!P4:P,"<>' + MOVED + '"')
     rows, info = [], {"titles": [], "headers": []}
     W = 8
 
@@ -446,14 +472,14 @@ def tracker_grid(stamp):
     title("1. Requests at a glance")
     h = header(); rows[h - 1][0] = "Requests"; rows[h - 1][1] = ""
     glance = [
-        ("Requests (total)", 'COUNTA({d}!A4:A)'),
+        ("Requests (total)", 'COUNTIFS({d}!A4:A,"<>",{d}!P4:P,"<>' + MOVED + '")'),
         ("Open (status Open)", 'COUNTIF({d}!P4:P,"Open")'),
         ("Not started", 'COUNTIF({d}!X4:X,"Not started")'),
         ("Planned / dispatched or part delivered", 'COUNTIF({d}!X4:X,"Planned / dispatched")+COUNTIF({d}!X4:X,"Part delivered*")'),
         ("Delivered (in full, or reported)", 'COUNTIF({d}!X4:X,"Delivered")+COUNTIF({d}!X4:X,"Delivered (reported)")'),
         ("Closed / cancelled / duplicate", 'COUNTIF({d}!X4:X,"Closed")+COUNTIF({d}!X4:X,"Cancelled")+COUNTIF({d}!X4:X,"Duplicate")'),
         ("Open requests with qty to confirm", 'COUNTIFS({d}!A4:A,"<>",{d}!I4:I,""' + OPEN + ')'),
-        ("High priority, not yet delivered", 'COUNTIFS({d}!O4:O,"High",{d}!X4:X,"<>Delivered",{d}!X4:X,"<>Delivered (reported)",{d}!X4:X,"<>Closed",{d}!X4:X,"<>Cancelled",{d}!X4:X,"<>Duplicate")'),
+        ("High priority, not yet delivered", 'COUNTIFS({d}!O4:O,"High",{d}!X4:X,"<>Delivered",{d}!X4:X,"<>Delivered (reported)",{d}!X4:X,"<>Closed",{d}!X4:X,"<>Cancelled",{d}!X4:X,"<>Duplicate",{d}!X4:X,"<>' + MOVED + '")'),
     ]
     for lab, f in glance:
         n = len(rows) + 1
@@ -554,7 +580,7 @@ def tracker_grid(stamp):
     info["query_row"] = n + 1
     import re as _re
     rows = [[_re.sub(r"!([A-Z])4:([A-Z])", r"!\g<1>$4:\2", c) if isinstance(c, str) and c.startswith("=") else c for c in r] for r in rows]
-    info["query"] = '=QUERY({' + q + '},"select Col1,Col2,Col5,Col8,Col9,Col10,Col22,Col23,Col24,Col16,Col25 where Col1 is not null",0)'
+    info["query"] = '=QUERY({' + q + '},"select Col1,Col2,Col5,Col8,Col9,Col10,Col22,Col23,Col24,Col16,Col25 where Col1 is not null and Col16 <> \'' + MOVED + '\'",0)'
     # Side panel (Yos, 4 Dec 2026): gaps by item, all divisions – columns J:M beside blocks 1–2,
     # referencing the All divisions column of block 2 (resource gap) and block 3 (delivery gap).
     side = [["Gaps by item – all divisions", "", "", "", ""],
@@ -566,7 +592,7 @@ def tracker_grid(stamp):
         else:
             side.append([f"=A{gap_start + i}", f"=B{gap_start + i}", f"=G{gap_start + i}", f"=G{out_start + i}", f"=I{av + i}"])
     side.append(["Negative resource gap = more available (confirmed) than requested. Delivery gap = still to deliver on open requests (block 3).", "", "", "", ""])
-    side.append(["Water carting: WAF land carting is logged per station and day without a Request ID, so it is not set against requests – the delivery gap is close to the amount requested (see block 5 for litres delivered).", "", "", "", ""])
+    side.append(["Water carting requests and deliveries moved to their own sheet, Water Carting Requests (10 Dec 2026): rows marked '" + MOVED + "' stay here for the record and are left out of every figure.", "", "", "", ""])
     info["side"] = {"row": 4, "col": "J", "rows": side, "title_row": 4, "header_row": 5}
     return rows, info
 
@@ -623,9 +649,9 @@ def tracker_formulas(sheet_ids, byreq_row):
     req = []
     for d in TRK_DIVS:
         req.append(cellf(d, 2, 21, '={"Delivered";ARRAYFORMULA(IF(A4:A="","",SUMIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Delivered",Delivery!F$4:F)))}'))
-        req.append(cellf(d, 2, 22, '={"Outstanding";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)"),0,IF(I4:I="","qty to confirm",IF(I4:I-V4:V<0,0,I4:I-V4:V)))))}'))
-        req.append(cellf(d, 2, 23, '={"Progress";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)"),P4:P,IF(V4:V>0,IF(I4:I="","Part delivered (qty to confirm)",IF(V4:V>=I4:I,"Delivered","Part delivered")),IF(COUNTIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Planned")+COUNTIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Dispatched")>0,"Planned / dispatched","Not started")))))}'))
-    req.append(cellf("Resources", 2, 15, '={"Committed";ARRAYFORMULA(IF(A4:A="","",SUMIF(Delivery!C$4:C&"|"&Delivery!E$4:E&"|"&(Delivery!M$4:M<>"Cancelled"),A4:A&"|"&B4:B&"|TRUE",Delivery!F$4:F)))}'))
+        req.append(cellf(d, 2, 22, '={"Outstanding";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)|Moved to carting sheet"),0,IF(I4:I="","qty to confirm",IF(I4:I-V4:V<0,0,I4:I-V4:V)))))}'))
+        req.append(cellf(d, 2, 23, '={"Progress";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(P4:P&"","Cancelled|Duplicate|Closed|Delivered \\(reported\\)|Moved to carting sheet"),P4:P,IF(V4:V>0,IF(I4:I="","Part delivered (qty to confirm)",IF(V4:V>=I4:I,"Delivered","Part delivered")),IF(COUNTIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Planned")+COUNTIF(Delivery!B$4:B&"|"&Delivery!M$4:M,A4:A&"|Dispatched")>0,"Planned / dispatched","Not started")))))}'))
+    req.append(cellf("Resources", 2, 15, '={"Committed";ARRAYFORMULA(IF(A4:A="","",SUMIF(Delivery!C$4:C&"|"&Delivery!E$4:E&"|"&((Delivery!M$4:M<>"Cancelled")*(Delivery!M$4:M<>"' + MOVED + '")=1),A4:A&"|"&B4:B&"|TRUE",Delivery!F$4:F)))}'))
     req.append(cellf("Resources", 2, 16, '={"Remaining";ARRAYFORMULA(IF(A4:A="","",IF(F4:F="","to confirm",IF(F4:F-P4:P<0,0,F4:F-P4:P))))}'))
     req.append(cellf("Delivery", 2, 19, DEL_DIV_FORMULA))
     stack = ";".join(f'IFERROR(FILTER({{{d}!A4:A,IF(LEN({d}!A4:A),"{d}","")}},{d}!A4:A<>""),{{"",""}})' for d in TRK_DIVS)
@@ -658,6 +684,51 @@ def tracker_formulas(sheet_ids, byreq_row):
         req.append(prot(sh, "Header row and formulas", {"startRowIndex": 0, "endRowIndex": 3}))
         req.append(prot(sh, "Formula columns", {"startRowIndex": 3, "startColumnIndex": c0}))
     return req
+
+
+# ----------------------------------------------------------------------------- carting sheet extras
+
+def carting_summary_rows(stamp):
+    """Summary tab of the Water Carting Requests sheet: divisions as columns, formulas only."""
+    D4 = TRK_DIVS
+    R, X = "Requests!", "Deliveries!"
+    st = lambda d, v: f'COUNTIFS({R}$B$4:$B,"{d}",{R}$Q$4:$Q,"{v}")'
+    rows = [[f"Water carting – summary by division (formulas only; do not type here) – COP {stamp}"],
+            ["Open = status Open or In progress. Litres requested count only requests with a number. Delivered = Deliveries rows with status Delivered."],
+            ["", "Unit"] + D4 + ["All divisions"]]
+    spec = [
+        ("Requests (total)", "", lambda d: f'COUNTIF({R}$B$4:$B,"{d}")'),
+        ("Open", "", lambda d: st(d, "Open")),
+        ("In progress", "", lambda d: st(d, "In progress")),
+        ("Delivered (reported) or closed", "", lambda d: st(d, "Delivered (reported)") + "+" + st(d, "Closed")),
+        ("Cancelled or duplicate", "", lambda d: st(d, "Cancelled") + "+" + st(d, "Duplicate")),
+        ("Open or in progress, litres to confirm", "", lambda d: f'COUNTIFS({R}$B$4:$B,"{d}",{R}$Q$4:$Q,"Open",{R}$J$4:$J,"")+COUNTIFS({R}$B$4:$B,"{d}",{R}$Q$4:$Q,"In progress",{R}$J$4:$J,"")'),
+        ("Litres requested (open or in progress, stated)", "L", lambda d: f'SUMIFS({R}$J$4:$J,{R}$B$4:$B,"{d}",{R}$Q$4:$Q,"Open")+SUMIFS({R}$J$4:$J,{R}$B$4:$B,"{d}",{R}$Q$4:$Q,"In progress")'),
+        ("Litres still to deliver on those", "L", lambda d: f'SUMIFS({R}$X$4:$X,{R}$B$4:$B,"{d}",{R}$Q$4:$Q,"Open")+SUMIFS({R}$X$4:$X,{R}$B$4:$B,"{d}",{R}$Q$4:$Q,"In progress")'),
+        ("Litres delivered (all deliveries)", "L", lambda d: f'SUMIFS({X}$F$4:$F,{X}$S$4:$S,"{d}",{X}$M$4:$M,"Delivered")'),
+        ("of which WAF land carting (station-days)", "L", lambda d: f'SUMIFS({X}$F$4:$F,{X}$S$4:$S,"{d}",{X}$M$4:$M,"Delivered",{X}$P$4:$P,"WAF Water Cart Master*")'),
+        ("Deliveries planned or dispatched", "", lambda d: f'COUNTIFS({X}$S$4:$S,"{d}",{X}$M$4:$M,"Planned")+COUNTIFS({X}$S$4:$S,"{d}",{X}$M$4:$M,"Dispatched")'),
+    ]
+    for lab, u, f in spec:
+        n = len(rows) + 1
+        rows.append([lab, u] + ["=" + f(d) for d in D4] + [f"=SUM(C{n}:F{n})"])
+    return rows
+
+
+def carting_formulas(sheet_ids):
+    """update_spreadsheet requests: Delivered / Outstanding / Progress ARRAYFORMULAs on the Requests tab."""
+    def cellf(sheet, row, col, f):
+        return {"updateCells": {"start": {"sheetId": sheet_ids[sheet], "rowIndex": row, "columnIndex": col},
+                                "rows": [{"values": [{"userEnteredValue": {"formulaValue": f}}]}], "fields": "userEnteredValue"}}
+    CL = '"Cancelled|Duplicate|Closed|Delivered \\(reported\\)"'
+    return [
+        cellf("Requests", 2, 22, '={"Delivered";ARRAYFORMULA(IF(A4:A="","",SUMIF(Deliveries!B$4:B&"|"&Deliveries!M$4:M,A4:A&"|Delivered",Deliveries!F$4:F)))}'),
+        cellf("Requests", 2, 23, '={"Outstanding";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(Q4:Q&"",' + CL + '),0,IF(J4:J="","qty to confirm",IF(J4:J-W4:W<0,0,J4:J-W4:W)))))}'),
+        cellf("Requests", 2, 24, '={"Progress";ARRAYFORMULA(IF(A4:A="","",IF(REGEXMATCH(Q4:Q&"",' + CL + '),Q4:Q,IF(W4:W>0,IF(J4:J="","Part delivered (qty to confirm)",IF(W4:W>=J4:J,"Delivered","Part delivered")),IF(COUNTIF(Deliveries!B$4:B&"|"&Deliveries!M$4:M,A4:A&"|Planned")+COUNTIF(Deliveries!B$4:B&"|"&Deliveries!M$4:M,A4:A&"|Dispatched")>0,"Planned / dispatched","Not started")))))}'),
+        {"addProtectedRange": {"protectedRange": {"range": {"sheetId": sheet_ids["Summary"]}, "description": "Formulas only", "warningOnly": True}}},
+        {"addProtectedRange": {"protectedRange": {"range": {"sheetId": sheet_ids["Requests"], "startRowIndex": 3, "startColumnIndex": 22},
+                                                  "description": "Formula columns", "warningOnly": True}}},
+    ]
 
 
 def cmd_formulas(a):
@@ -709,6 +780,28 @@ def sheet_records(sp, values):
     return recs, rownum, new, colf
 
 
+def moved_keys(table, sp, D):
+    """Rows of the Requests tracker that were moved to the Water Carting Requests sheet (10 Dec 2026):
+    the sync leaves them in the tracker with status MOVED and otherwise ignores them."""
+    if table != "req":
+        return set(), None
+    mv = D.get("moved") or {}
+    if sp["name"] in TRK_DIVS:
+        return set(mv.get("req", [])), "rstat"
+    if sp["name"] == "Delivery":
+        return set(mv.get("del", [])), "status"
+    return set(), None
+
+
+def id_pool(D, pre, lst):
+    """Request and Delivery IDs are unique across the tracker and the carting sheet."""
+    if pre == "REQ-":
+        return D["req"] + D.get("creq", [])
+    if pre == "DEL-":
+        return D["res"]["asg"] + D.get("cdel", [])
+    return lst
+
+
 def keystr(v):
     v = cellval(v)
     if isinstance(v, float) and v.is_integer():
@@ -732,7 +825,10 @@ def cmd_pull(a):
         base = {keystr(r.get(sp["key"])): r for r in sp["rows"](Db)} if Db else {}
         cur = {keystr(r.get(sp["key"])): r for r in sp["rows"](D)}
         fields = [f for f, _ in dcols(sp) if f != sp["key"] and f in colf]
+        mvset, _ = moved_keys(a.table, sp, D)
         for k, srow in recs.items():
+            if k in mvset:
+                continue  # moved to the carting sheet – kept in the tracker for the record only
             b, c = base.get(k), cur.get(k)
             if c is None:
                 if b is None and "append" in sp:
@@ -763,7 +859,7 @@ def cmd_pull(a):
                 else:
                     report["skipped"].append({"sheet": sp["name"], "key": k, "field": f, "why": "structured field"})
         for k in base:
-            if k not in recs:
+            if k not in recs and k not in mvset:
                 report["missing_rows"].append({"sheet": sp["name"], "key": k})
         for n, d in new:
             if "append" not in sp:
@@ -774,18 +870,24 @@ def cmd_pull(a):
             rec.update({k: v for k, v in sp.get("defaults", {}).items() if not rec.get(k)})
             pre = sp.get("newid")
             if pre:
-                nums = [int(m.group(1)) for r in lst for m in [re.match(re.escape(pre) + r"(\d+)$", str(r.get(sp["key"], "")))] if m]
+                nums = [int(m.group(1)) for r in id_pool(D, pre, lst) for m in [re.match(re.escape(pre) + r"(\d+)$", str(r.get(sp["key"], "")))] if m]
                 width = 4 if pre in ("REQ-", "M", "F", "RES-", "DEL-") else 3 if pre == "P-" else 1
                 rec[sp["key"]] = f"{pre}{(max(nums) + 1 if nums else 1):0{width}d}"
             else:
                 rec[sp["key"]] = keystr(d.get(sp["key"])) or f"new{len(lst) + 1}"
             if sp.get("newid") == "REQ-":
-                rec["id"] = "q" + str(max([int(x["id"][1:]) for x in lst if re.match(r"q\d+$", str(x.get("id", "")))] or [0]) + 1)
+                rec["id"] = "q" + str(max([int(x["id"][1:]) for x in id_pool(D, "REQ-", lst) if re.match(r"q\d+$", str(x.get("id", "")))] or [0]) + 1)
                 rec.setdefault("grp", "Open")
             rec["src"] = rec.get("src") or f"Entered in the IM sheet (row {n})"
             lst.append(rec)
             report["new_rows"].append({"sheet": sp["name"], "row": n, "key": rec[sp["key"]], "values": {k: cellval(v) for k, v in rec.items() if v not in (None, "")}})
     if a.table == "req":
+        # carting rows typed into the tracker go to the carting sheet (their tracker rows get status MOVED on push)
+        from tracker_migrate import split_carting
+        mv = split_carting(D)
+        if mv["req"] or mv["del"]:
+            report["moved_to_carting"] = mv
+    if a.table in ("req", "carting"):
         from tracker_migrate import derive
         derive(D)
     if not a.dry:
@@ -842,8 +944,14 @@ def cmd_push(a):
                 i0, i1 = min(diff), max(diff)
                 ops["updates"].append({"range": f"{q}!{col_letter(i0 + 1)}{rownum[k]}:{col_letter(i1 + 1)}{rownum[k]}",
                                        "values": [want[i0:i1 + 1]]})
+        mvset, mvf = moved_keys(a.table, sp, D)
         for k in recs:
-            if k not in seen:
+            if k in mvset:
+                # moved to the carting sheet: only make sure its status says so
+                if mvf in colf and str(recs[k].get(mvf, "")).strip() != MOVED:
+                    c = col_letter(colf.index(mvf) + 1)
+                    ops["updates"].append({"range": f"{q}!{c}{rownum[k]}", "values": [[MOVED]]})
+            elif k not in seen:
                 ops["orphans"].append({"sheet": sp["name"], "key": k, "row": rownum[k]})
         if new:
             ops["orphans"] += [{"sheet": sp["name"], "row": n, "why": "row without Row ID left in the sheet"} for n, _ in new]
@@ -892,10 +1000,11 @@ def main():
     u = sub.add_parser("push"); u.add_argument("--table", required=True); u.add_argument("--stamp", required=True); u.add_argument("--values", nargs="+")
     m = sub.add_parser("mark"); m.add_argument("--tables", default="all"); m.add_argument("--commit", required=True); m.add_argument("--stamp")
     sub.add_parser("changed")
+    cf = sub.add_parser("carting-formulas"); cf.add_argument("--sheet-ids", required=True)
     tg = sub.add_parser("tracker-grid"); tg.add_argument("--stamp", required=True)
     f = sub.add_parser("formulas"); f.add_argument("--sheet-ids", required=True); f.add_argument("--byreq-row", type=int, required=True)
     a = ap.parse_args()
-    {"export": cmd_export, "pull": cmd_pull, "push": cmd_push, "mark": cmd_mark, "changed": cmd_changed, "formulas": cmd_formulas, "tracker-grid": cmd_tracker_grid}[a.cmd](a)
+    {"export": cmd_export, "pull": cmd_pull, "push": cmd_push, "mark": cmd_mark, "changed": cmd_changed, "formulas": cmd_formulas, "carting-formulas": lambda a: print(json.dumps(carting_formulas(json.load(open(a.sheet_ids))), ensure_ascii=False)), "tracker-grid": cmd_tracker_grid}[a.cmd](a)
 
 
 if __name__ == "__main__":

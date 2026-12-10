@@ -49,7 +49,7 @@ def main():
     ap.add_argument("--asof", required=True)
     a = ap.parse_args()
     D = read_D()
-    C, R, A = D["cart"], D["req"], D["res"]["asg"]
+    C, R, A = D["cart"], D["req"] + D.get("creq", []), D["res"]["asg"] + D.get("cdel", [])
 
     # ---- communities served
     land = [p for p in C["pts"] if p.get("lvl") in LAND_OK]

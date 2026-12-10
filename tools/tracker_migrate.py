@@ -165,10 +165,11 @@ def derive(D):
     Resources: cat / stype / known for rows added in the sheet; asg (committed) and rem (remaining)
     from the Delivery rows, same rule as the sheet (same Resource ID and Item, not Cancelled)."""
     dl = {}
-    for x in D["res"]["asg"]:
+    # Water carting requests and deliveries sit in their own sheet (D.creq / D.cdel) since 10 Dec 2026 (Yos).
+    for x in D["res"]["asg"] + D.get("cdel", []):
         if x.get("status") == "Delivered" and isinstance(x.get("qn"), (int, float)):
             dl[x.get("qref")] = dl.get(x.get("qref"), 0) + x["qn"]
-    for r in D["req"]:
+    for r in D["req"] + D.get("creq", []):
         st = r.get("rstat") or "Open"
         if st in ("Delivered (reported)", "Closed"):
             g = "Delivered"
@@ -194,6 +195,38 @@ def derive(D):
         a["asg"] = com
         a["rem"] = (max(0, a["qty"] - com) if isinstance(a.get("qty"), (int, float)) else None)
     return D
+
+
+# Water carting requests and their deliveries are kept in their own IM sheet, "Water Carting Requests"
+# (option 2 agreed with Yos, 10 Dec 2026). They are moved out of D.req / D.res.asg into D.creq / D.cdel;
+# the rows stay in the Requests tracker (no rows are ever deleted) with status MOVED, and the sync ignores them there.
+MOVED = "Moved to carting sheet"
+CART = "Water carting (L)"
+
+
+def split_carting(D):
+    """Move water carting requests and deliveries out of the tracker lists. Returns what moved."""
+    D.setdefault("creq", [])
+    D.setdefault("cdel", [])
+    mv = D.setdefault("moved", {"req": [], "del": [], "note": "Rows of the Requests tracker moved to the Water Carting Requests sheet"})
+    out = {"req": [], "del": []}
+    keep = []
+    for r in D["req"]:
+        if r.get("item") == CART:
+            D["creq"].append(r); out["req"].append(r["ref"])
+        else:
+            keep.append(r)
+    D["req"][:] = keep
+    keep = []
+    for x in D["res"]["asg"]:
+        if x.get("item") == CART:
+            D["cdel"].append(x); out["del"].append(x["id"])
+        else:
+            keep.append(x)
+    D["res"]["asg"][:] = keep
+    for k in ("req", "del"):
+        mv[k] = sorted(set(mv[k]) | set(out[k]))
+    return out
 
 
 if __name__ == "__main__":

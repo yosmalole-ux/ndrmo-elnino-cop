@@ -361,7 +361,7 @@ def dec_text(d):
 
 def open_by_type(D):
     cnt = {d: [0, 0, 0, 0] for d in DIVS}
-    for r in D["req"]:
+    for r in D["req"] + D.get("creq", []):  # carting requests sit in their own sheet since 10 Dec 2026
         if r.get("rstat") != "Open" or r["div"] not in cnt:
             continue
         it = r.get("item", "")
@@ -370,13 +370,16 @@ def open_by_type(D):
     return cnt
 
 
+CART_OPEN = {}  # litres asked on open carting requests by division (Water Carting Requests sheet), set in do_open_requests
+
+
 def main_items(T, div_i):
     req = T.get(4, {})
     parts = []
     t5, t10 = num(req.get("Tank 5,000 L", [0] * 7)[2 + div_i]), num(req.get("Tank 10,000 L", [0] * 7)[2 + div_i])
     if t5 + t10:
         parts.append(f"{t5 + t10:,.0f} tanks")
-    c = num(req.get("Water carting (L)", [0] * 7)[2 + div_i])
+    c = CART_OPEN.get(DIVS[div_i], 0) or num(req.get("Water carting (L)", [0] * 7)[2 + div_i])
     if c:
         parts.append(f"carting {c / 1e6:,.2f} ML stated")
     bw = num(req.get("Bottled water (cartons)", [0] * 7)[2 + div_i])
@@ -396,11 +399,16 @@ def do_open_requests(prs, D, T, notes, asof):
     if not s:
         return
     ti = D["cmd"]["tiles"]
+    for r in D.get("creq", []):
+        if r.get("rstat") in ("Open", "In progress") and isinstance(r.get("qn"), (int, float)):
+            CART_OPEN[r["div"]] = CART_OPEN.get(r["div"], 0) + r["qn"]
     g = T.get(1, {})
     row = lambda k: [num(x) for x in (g.get(k) or [0] * 7)[2:7]]
     logged, opn, dl, noq = row("Requests (total)"), row("Open (status Open)"), row("Delivered (in full, or reported)"), row("Open requests with qty to confirm")
     shp = text_shapes(s)
-    set_simple(shp[0], f"{logged[4]:,.0f} requests logged · {opn[4]:,.0f} open · {dl[4]:,.0f} delivered · {noq[4]:,.0f} open requests still have no quantity")
+    cr = D.get("creq", [])
+    ctxt = (f" · water carting (own sheet): {len(cr):,} requests, {sum(r.get('rstat') == 'Open' for r in cr):,} open" if cr else "")
+    set_simple(shp[0], f"{logged[4]:,.0f} requests logged · {opn[4]:,.0f} open · {dl[4]:,.0f} delivered · {noq[4]:,.0f} open requests still have no quantity{ctxt}")
     src_line(s, f"Source: Requests, Resources and Offers Tracker – {asof} (NEOC IM folder): division sheets and Tracker tab. Quantities as reported; open = status Open.")
     rows = [[d, fmt(logged[i]), fmt(opn[i]), fmt(dl[i]), main_items(T, i)] for i, d in enumerate(DIVS)]
     rows.append(["Total", fmt(logged[4]), fmt(opn[4]), fmt(dl[4]), f"{noq[4]:,.0f} open requests still need a quantity from the DivEOC"])
