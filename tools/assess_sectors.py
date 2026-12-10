@@ -19,7 +19,7 @@ import argparse, collections, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from im_sync import read_D, write_D
 
-NA = re.compile(r"^(don't know|not applicable|prefer not|unknown|no livestock|no crops grown|no care was needed|"
+NA = re.compile(r"^(don't know|no data|not applicable|prefer not|unknown|no livestock|no crops grown|no care was needed|"
                 r"no child currently attending|no one needs regular medicine|no feeding programme|not observed|"
                 r"household has no toilet access|no electricity supply)", re.I)
 LOW = ["0 days – already empty / no safe water", "1–7 days", "8–14 days"]
@@ -37,12 +37,23 @@ IND = [
     ("w6", "WASH", "Hygiene", "Households without enough water for basic hygiene (past 7 days)", "households", "In the past 7 days, did your household have enough water for basic hygiene?", ["Sometimes not enough", "Never enough"]),
     ("w7", "WASH", "Hygiene", "Households without soap and water at the handwashing place", "households", "Are both soap and water available at your household's handwashing place now?", ["Water only", "No handwashing place", "Neither", "Soap only"]),
     ("w8", "WASH", "Hygiene", "Households that could not use their usual toilet (past 7 days)", "households", "In the past 7 days, did water shortage prevent your household from using its usual toilet?", ["Yes"]),
-    ("h1", "WASH", "Health", "Increase in water-related illness reported", "places", "Have there been any increases in water-related illnesses?", YP),
-    ("h2", "WASH", "Health", "Households with diarrhoea (past 2 weeks)", "households", "HE1. In the past 2 weeks, has anyone in the household had diarrhoea?", ["Yes"]),
-    ("h3", "WASH", "Health", "Households unable to get health care because of water (past 7 days)", "households", "In the past 7 days, was anyone in the household unable to get health care", ["Yes"]),
-    ("h4", "WASH", "Health", "Health facilities with no water on the premises today", "health facilities", "Is water available from this source on the premises today?", ["No"]),
-    ("h5", "WASH", "Health", "Health facilities with 14 days or less of water", "health facilities", "HE7. If no rain falls and no water is delivered, how long will the facility's wa", LOW),
-    ("h6", "WASH", "Health", "Health facilities without soap and water at all points of care", "health facilities", "Are soap and water (or hand rub) available at points of care?", ["At none", "At some points of care"]),
+    ("h1", "HEALTH", "Illness", "Increase in water-related illness reported", "places", "Have there been any increases in water-related illnesses?", YP),
+    ("h2", "HEALTH", "Illness", "Households with diarrhoea (past 2 weeks)", "households", "HE1. In the past 2 weeks, has anyone in the household had diarrhoea?", ["Yes"]),
+    ("h3", "HEALTH", "Access to care", "Households unable to get health care because of water (past 7 days)", "households", "In the past 7 days, was anyone in the household unable to get health care", ["Yes"]),
+    ("h4", "HEALTH", "Health facilities – water", "Health facilities with no water on the premises today", "health facilities", "Is water available from this source on the premises today?", ["No"]),
+    ("h5", "HEALTH", "Health facilities – water", "Health facilities with 14 days or less of water", "health facilities", "HE7. If no rain falls and no water is delivered, how long will the facility's wa", LOW),
+    ("h6", "HEALTH", "Health facilities – water", "Health facilities without soap and water at all points of care", "health facilities", "Are soap and water (or hand rub) available at points of care?", ["At none", "At some points of care"]),
+    ("h7", "HEALTH", "Illness", "Health facilities reporting changes in disease patterns (community view)", "places", "Are health facilities reporting changes in disease patterns?", YP),
+    ("h8", "HEALTH", "Illness", "Facilities seeing more diarrhoea or gastroenteritis than last year", "health facilities", "…Diarrhoea / gastroenteritis", ["Higher", "Much higher"]),
+    ("h9", "HEALTH", "Illness", "Facilities seeing more dehydration than last year", "health facilities", "…Dehydration", ["Higher", "Much higher"]),
+    ("h10", "HEALTH", "Illness", "Facilities seeing more skin infections than last year", "health facilities", "…Skin infections", ["Higher", "Much higher"]),
+    ("h11", "HEALTH", "Access to care", "Households where someone could not get regular medicine (past 30 days)", "households", "HE4. Has anyone who needs regular medicine been unable to get it", ["Yes"]),
+    ("h12", "HEALTH", "Health facilities – services", "Facilities that reduced or stopped services because of water", "health facilities", "HE7. Which services have been reduced or stopped because of water shortage?/None reduced", "NUM==0"),
+    ("h13", "HEALTH", "Health facilities – services", "Facilities with no backup power", "health facilities", "HE8. Does the facility have backup power?", ["No"]),
+    ("h14", "HEALTH", "Health facilities – services", "Facilities where the cold chain is not working", "health facilities", "HE8. Is the cold chain working?", ["No"]),
+    ("h15", "HEALTH", "Health facilities – supplies", "Facilities out of oral rehydration salts", "health facilities", "HE9. Which of these are out of stock?/Oral rehydration salts", "NUM>0"),
+    ("h16", "HEALTH", "Health facilities – supplies", "Facilities out of water purification tablets", "health facilities", "HE9. Which of these are out of stock?/Water purification tablets", "NUM>0"),
+    ("h17", "HEALTH", "Health facilities – supplies", "Facilities out of zinc", "health facilities", "HE9. Which of these are out of stock?/Zinc", "NUM>0"),
     ("e1", "EDU", "Schools", "Schools short of water (community view)", "places", "Are schools experiencing water shortages?", YP),
     ("e2", "EDU", "Schools", "Student attendance affected (community view)", "places", "Has student attendance been affected?", YP),
     ("e3", "EDU", "Children", "Children missing school to collect water (community view)", "places", "Are children missing school due to water collection responsibilities?", YP),
@@ -75,9 +86,25 @@ IND = [
     ("i2", "WAF", "Power", "Water pumps depend on grid power or fuel", "places", "EN3. Do the community's water pumps depend on grid power or fuel?", ["Yes"]),
     ("i3", "WAF", "Access", "Water truck cannot reach the community storage point", "places", "LG2. Can a water truck reach the community storage point?", ["No"]),
     ("i4", "WAF", "Access", "Access by 4WD track, boat or foot only", "places", "LG1. Access to the community now", ["Track (4WD only)", "Boat only", "Foot only"]),
-    ("i5", "WAF", "Health facilities", "Health facilities without backup power", "health facilities", "HE8. Does the facility have backup power?", ["No"]),
 ]
-SECTORS = {"WASH": "WASH and health", "EDU": "Education", "FSL": "Food security and livelihoods",
+def _grouped(lst):
+    """Keep each sector's indicators together, and within a sector each group together (first-appearance order)."""
+    secs, out = [], []
+    for x in lst:
+        if x[1] not in secs:
+            secs.append(x[1])
+    for sec in secs:
+        xs = [x for x in lst if x[1] == sec]
+        grps = []
+        for x in xs:
+            if x[2] not in grps:
+                grps.append(x[2])
+        out += [x for g in grps for x in xs if x[2] == g]
+    return out
+
+
+IND = _grouped(IND)
+SECTORS = {"WASH": "WASH", "HEALTH": "Health", "EDU": "Education", "FSL": "Food security and livelihoods",
            "SP": "Safety and protection", "WAF": "Infrastructure (power and access)"}
 
 
@@ -148,9 +175,9 @@ def main():
             v = r[cols[k]]
             if v in (None, ""):
                 continue
-            if bad == "NUM>0":
+            if bad in ("NUM>0", "NUM==0"):
                 try:
-                    isbad = float(v) > 0
+                    isbad = float(v) > 0 if bad == "NUM>0" else float(v) == 0
                 except (TypeError, ValueError):
                     continue
             else:
@@ -169,15 +196,41 @@ def main():
     for (k, dv), places in place_f1.items():
         if dv:
             div[k][dv][0] += sum(places.values()); div[k][dv][1] += len(places)
+    # health facilities assessed (F5 forms) – one row per form, for the Health tab map and table
+    hfc = {n: col(q) for n, q in [("name", "Health facility name"), ("type", "Type of facility"), ("src", "Main water source for the facility"),
+                                   ("today", "Is water available from this source on the premises today?"),
+                                   ("days", "HE7. If no rain falls and no water is delivered, how long will the facility's wa"),
+                                   ("svc", "HE7. Which services have been reduced or stopped because of water shortage?"),
+                                   ("soap", "Are soap and water (or hand rub) available at points of care?"),
+                                   ("power", "HE8. Does the facility have backup power?"), ("cold", "HE8. Is the cold chain working?"),
+                                   ("oos", "HE9. Which of these are out of stock?"),
+                                   ("date", "Date of assessment")]}
+    hf = []
+    for r in rows:
+        if r[hfc["type"]] in (None, "") and r[hfc["name"]] in (None, ""):
+            continue
+        p = match(r)
+        try:
+            la, lo = float(r[C["lat"]]), float(r[C["lon"]])
+        except (TypeError, ValueError):
+            la, lo = (p.get("lat"), p.get("lon")) if p else (None, None)
+        clean = lambda v: re.sub(r"\+?\d[\d\s-]{6,}\d", "[number removed]", str(v)).strip() if v not in (None, "") else ""
+        d = r[hfc["date"]]
+        hf.append({"name": clean(r[hfc["name"]]) or "Health facility (name not recorded)", "type": clean(r[hfc["type"]]),
+                   "place": p["name"] if p else "", "pid": p["id"] if p else None, "div": r[C["div"]] or (p["div"] if p else ""),
+                   "lat": la, "lon": lo, "date": str(d)[:10] if d else "", "src": clean(r[hfc["src"]]), "today": clean(r[hfc["today"]]),
+                   "days": clean(r[hfc["days"]]), "svc": clean(r[hfc["svc"]]), "soap": clean(r[hfc["soap"]]), "power": clean(r[hfc["power"]]),
+                   "cold": clean(r[hfc["cold"]]), "oos": clean(r[hfc["oos"]])})  # staff free text left out: it can name patients
+    D["assess"]["hf"] = hf
     D["assess"]["sec"] = {
         "asof": a.asof, "src": f"Joint Multisectoral Drought Assessment – KoBo export {a.asof}" + (f" ({a.title})" if a.title else ""),
         "forms": len(rows), "unmatched": unmatched, "sectors": SECTORS,
-        "ind": [{"k": k, "sec": sec, "grp": grp, "label": lab, "unit": unit, "q": q, "bad": "more than 0" if bad == "NUM>0" else bad}
+        "ind": [{"k": k, "sec": sec, "grp": grp, "label": lab, "unit": unit, "q": q, "bad": {"NUM>0": "ticked", "NUM==0": "'None reduced' not ticked"}.get(bad, bad) if isinstance(bad, str) else bad}
                 for k, sec, grp, lab, unit, q, bad in IND],
         "div": {k: dict(v) for k, v in div.items()},
         "pts": dict(pts)}
     write_D(D)
-    out = {"forms": len(rows), "matched_places": len(pts), "rows_not_matched_to_a_place": unmatched}
+    out = {"forms": len(rows), "matched_places": len(pts), "rows_not_matched_to_a_place": unmatched, "health_facility_forms": len(hf)}
     for k, sec, grp, lab, unit, q, bad in IND:
         t = [sum(x[0] for x in div[k].values()), sum(x[1] for x in div[k].values())]
         out[k] = f"{sec} · {lab}: {t[0]} of {t[1]} {unit}"
