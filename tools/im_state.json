@@ -41,15 +41,28 @@
    "pushed_commit": "a7ba7e1f303a14f5067f86c44fae90e2902167be",
    "stamp": "3 Dec 2026 PM"
   },
-  "cmd": {
-   "fileId": "1-K4gsWteYVDVPtPB-oMoQ7Pbv7AJldSsL_ssn1mZXNs",
-   "pushed_commit": "8199fae6eb7e52b6331ddd4bf71747fcfb825903",
-   "stamp": "8 Dec 2026 PM"
-  },
   "carting": {
    "fileId": "1ovqVkLyZ6tvIhw9RkHyQ54sKuSYbIiHCG4z2vMNGjc4",
    "pushed_commit": "047c5b46f759fd53e48ee492a113fb83cb5855f5",
    "stamp": "12 Dec 2026 PM"
   }
+ },
+ "iap_sheet": {
+  "note": "Team's IAP action tracker (Google Sheet, updated by hand). READ ONLY: tools/iap_sheet.py pulls it into D.cmd.acts; nothing is ever written to it.",
+  "fileId": "16zy3hLZnBE4fvbZGcNIypNbRJdiROLHvAVtBu7UeBM0",
+  "range": "'Action Tracking Matrix'!A1:H200",
+  "iap": 18,
+  "seen": {
+   "1.1d": "Nairai remaining - China donation. *Batiki assessement for borehole (this can possibly water supply).",
+   "1.1e": "Submission with PS.",
+   "1.2a": "Check viber updates",
+   "1.2d": "Still compiling - specs being compiled. This will determine where plants will be positioned.",
+   "5.1a": "This will await the Cabinet Decision.",
+   "6.1a": "HQ and Divisional Accountants to meet for internal divisional funding. - Donors to also consider what we can cover. But also Divisional Accountants to be address it.",
+   "6.1b": "This will  be discussed and agreed at with a meeting with NDRMO, HQ Finance and Ministry of Finance.",
+   "6.2b": "Alert to NERT member sent out on email 10.12.26. NERT for JMA and surge for Div EOCs.",
+   "6.2c": "6 PS's have responded to both papers and agreed."
+  },
+  "seen_note": "Remarks as read on 12 Dec 2026 – already in the progress notes (added by hand 10 Dec)."
  }
 }

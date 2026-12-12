@@ -20,6 +20,11 @@ Commands
   python3 tools/im_sync.py push --table matrix --stamp "3 Dec 2026 PM" --values <as for pull>
       Prints the writes needed: [{"range": "...", "values": [[...]]}] plus "append" lists.
   python3 tools/im_sync.py mark --tables all --commit <sha>
+  python3 tools/im_sync.py changed [--stale-days 2]
+      Tables to push. With --stale-days, exits 2 and names (on stderr) any table whose data
+      changed but whose sheet was last pushed more than that many days ago, so a sheet the run
+      can no longer read or write (e.g. trashed in Drive) is reported instead of silently
+      falling behind (the Command Brief sheet sat at 8 Dec PM until 12 Dec).
 """
 import argparse, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -340,27 +345,10 @@ TABLES = {
              ("days", "Safe water left"), ("alt", "Other safe source"), ("pop", "Population"), ("hh", "Households"),
              ("d1", "First form"), ("d2", "Last form"), ("lat", "Latitude"), ("lon", "Longitude")],
     "rows": lambda D: D["assess"]["pts"], "key": "rid", "widths": {"name": 28, "days": 18}}]},
- "cmd": {
-  # Command brief (COP tab) – agreed with Yos on 5 Dec 2026. Ratings and proposals are worked out by
-  # tools/command_brief.py; the team's "Manual rating" and their edits to Decisions are kept.
-  "title": "Command Brief - IAP Tracker", "folder": "1T2rr4NQ-QCz_XPNsywu9T6vKZkSCvzwv", "keys": ["cmd"],
-  "sheets": [
-   {"name": "Objectives", "title": "IAP objectives – rating worked out each update; type in Manual rating to override (clear it to go back to auto)",
-    "cols": [("no", "Objective No."), ("name", "Objective"), ("n", "Actions"), ("overdue", "Past due"), ("pend", "Pending decision"),
-             ("auto", "Auto rating"), ("manual", "Manual rating (On track / At risk / Off track / Done)"),
-             ("why", "Reason for manual rating"), ("rating", "Rating shown on the COP"), ("basis", "Why (auto)")],
-    "rows": lambda D: D["cmd"]["objs"], "key": "no", "widths": {"name": 34, "manual": 22, "why": 34, "basis": 44}},
-   {"name": "Actions", "title": "IAP actions – status and progress (edit Status, Progress, Next step; keep Ref as it is)",
-    "cols": [("ref", "Ref"), ("obj", "Objective No."), ("short", "Action (short)"), ("status", "Status (Done / In progress / Pending decision / Not started)"),
-             ("duew", "Due (as written)"), ("due", "Due date (YYYY-MM-DD)"), ("lead", "Lead"), ("prog", "Progress"),
-             ("gap", "Gap / next step"), ("upd", "Date updated"), ("src", "Sources"), ("act", "Action (IAP text)")],
-    "rows": lambda D: D["cmd"]["acts"], "key": "ref",
-    "widths": {"short": 30, "status": 18, "prog": 60, "gap": 40, "act": 60, "lead": 24}},
-   {"name": "Decisions", "title": "Decisions for command – drafted each update as Proposed; set Status (Proposed / Agreed / Done / Dropped) or reword; add your own rows",
-    "cols": [("id", "Decision ID"), ("obj", "Objective No."), ("ref", "Action Ref"), ("text", "Decision"), ("status", "Status"),
-             ("basis", "Why proposed"), ("note", "Notes")],
-    "rows": lambda D: D["cmd"]["dec"], "key": "id", "append": lambda D: D["cmd"]["dec"], "newid": "P-",
-    "defaults": {"status": "Proposed"}, "widths": {"text": 60, "basis": 44, "note": 34}}]},}
+ # "cmd" (Command Brief - IAP Tracker sheet) removed 12 Dec 2026 (Yos): the sheet was trashed in Drive on
+ # 8 Dec and the team keeps its own IAP tracker by hand. The IAP actions are now read one way from that
+ # sheet with tools/iap_sheet.py, which never writes to it.
+}
 
 HEADER_ROW = 3  # row 1 title, row 2 note, row 3 headers, data from row 4
 NOTE = ("Kept in step with the El Niño Response COP twice a day. Edit cells here and the next update "
@@ -975,6 +963,13 @@ def cmd_mark(a):
     print("marked", tabs, a.commit)
 
 
+def sheet_rows(T, D):
+    try:
+        return [[[cellval(r.get(f)) for f, _ in dcols(sp)] for r in sp["rows"](D)] for sp in T["sheets"]]
+    except Exception:  # data shape changed: treat as changed
+        return None
+
+
 def cmd_changed(a):
     """Tables whose dashboard data differ from what was last pushed to their sheet."""
     st = json.load(open(STATE))
@@ -987,9 +982,24 @@ def cmd_changed(a):
             continue
         if c not in cache:
             cache[c] = D_at(c)
-        if any(D.get(k) != cache[c].get(k) for k in T["keys"]):
-            out.append(t)
+        if any(D.get(k) != cache[c].get(k) for k in T["keys"]) and sheet_rows(T, D) != sheet_rows(T, cache[c]):
+            out.append(t)  # compare what the sheet shows: "needs" shares D.res with "req" but shows only part of it
     print(",".join(out))
+    if a.stale_days is not None:
+        import datetime
+        today = datetime.date.fromisoformat(D["cmd"]["today"]) if D.get("cmd", {}).get("today") else datetime.date.today()
+        stale = []
+        for t in out:
+            m = re.match(r"(\d+) (\w{3}) (\d{4})", st["tables"][t].get("stamp", ""))
+            if not m:
+                stale.append((t, "no stamp")); continue
+            d = datetime.datetime.strptime(" ".join(m.groups()), "%d %b %Y").date()
+            if (today - d).days > a.stale_days:
+                stale.append((t, st["tables"][t]["stamp"]))
+        if stale:
+            print("STALE IM sheets (data changed, not pushed for more than %d days): " % a.stale_days
+                  + "; ".join(f"{t} last pushed {s}" for t, s in stale), file=sys.stderr)
+            return 2
 
 
 def main():
@@ -999,12 +1009,12 @@ def main():
     p = sub.add_parser("pull"); p.add_argument("--table", required=True); p.add_argument("--values", nargs="+"); p.add_argument("--dry", action="store_true")
     u = sub.add_parser("push"); u.add_argument("--table", required=True); u.add_argument("--stamp", required=True); u.add_argument("--values", nargs="+")
     m = sub.add_parser("mark"); m.add_argument("--tables", default="all"); m.add_argument("--commit", required=True); m.add_argument("--stamp")
-    sub.add_parser("changed")
+    ch = sub.add_parser("changed"); ch.add_argument("--stale-days", type=int)
     cf = sub.add_parser("carting-formulas"); cf.add_argument("--sheet-ids", required=True)
     tg = sub.add_parser("tracker-grid"); tg.add_argument("--stamp", required=True)
     f = sub.add_parser("formulas"); f.add_argument("--sheet-ids", required=True); f.add_argument("--byreq-row", type=int, required=True)
     a = ap.parse_args()
-    {"export": cmd_export, "pull": cmd_pull, "push": cmd_push, "mark": cmd_mark, "changed": cmd_changed, "formulas": cmd_formulas, "carting-formulas": lambda a: print(json.dumps(carting_formulas(json.load(open(a.sheet_ids))), ensure_ascii=False)), "tracker-grid": cmd_tracker_grid}[a.cmd](a)
+    return {"export": cmd_export, "pull": cmd_pull, "push": cmd_push, "mark": cmd_mark, "changed": cmd_changed, "formulas": cmd_formulas, "carting-formulas": lambda a: print(json.dumps(carting_formulas(json.load(open(a.sheet_ids))), ensure_ascii=False)), "tracker-grid": cmd_tracker_grid}[a.cmd](a)
 
 
 if __name__ == "__main__":
